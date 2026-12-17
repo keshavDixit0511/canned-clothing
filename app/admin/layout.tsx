@@ -1,6 +1,5 @@
 import Link from "next/link"
-import { redirect } from "next/navigation"
-import { getSession } from "@/lib/auth"
+import { requireAdminPage } from "@/server/auth/admin"
 
 export const dynamic = "force-dynamic"
 
@@ -8,6 +7,7 @@ const navItems = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/products", label: "Products" },
   { href: "/admin/leads", label: "Leads" },
+  { href: "/admin/customers", label: "Customers" },
 ]
 
 export default async function AdminLayout({
@@ -15,15 +15,7 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode
 }) {
-  const session = await getSession()
-
-  if (!session) {
-    redirect("/login?redirect=/admin")
-  }
-
-  if (session.role !== "ADMIN") {
-    redirect("/")
-  }
+  await requireAdminPage()
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -34,7 +26,7 @@ export default async function AdminLayout({
               Admin panel
             </p>
             <h1 className="mt-2 text-3xl text-white" style={{ fontFamily: "var(--font-bebas, 'Bebas Neue', sans-serif)" }}>
-              Lean validation dashboard
+              Store management
             </h1>
           </div>
           <div className="flex flex-wrap gap-2">

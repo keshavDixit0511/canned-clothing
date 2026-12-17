@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server"
 import { prisma } from "@/server/db/prisma"
 import { createReminderSchema } from "@/lib/validators"
 import { requireSession, isAuthError } from "@/lib/auth"

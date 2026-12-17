@@ -7,7 +7,6 @@ import { useEffect, useState } from "react"
 import Image from "next/image"
 import { useClerk } from "@clerk/nextjs"
 import { cn } from "@/lib/utils"
-import { getErrorMessage } from "@/lib/error-message"
 import { getDisplayName, getInitials } from "@/lib/profile"
 
 interface ProfileData {
@@ -25,11 +24,10 @@ interface ProfileData {
   country?: string | null
   pincode?: string | null
   onboardingCompleted?: boolean
-  authProvider?: "local" | "clerk"
 }
 
 export default function ProfilePage() {
-  const { signOut } = useClerk()
+  const { signOut, openUserProfile } = useClerk()
   const [profile, setProfile] = useState<ProfileData | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -39,24 +37,19 @@ export default function ProfilePage() {
   const [success, setSuccess] = useState(false)
   const [error, setError]     = useState("")
 
-  // Password state
-  const [currPw, setCurrPw]   = useState("")
-  const [newPw, setNewPw]     = useState("")
-  const [confPw, setConfPw]   = useState("")
-  const [pwSaving, setPwSaving] = useState(false)
-  const [pwSuccess, setPwSuccess] = useState(false)
-  const [pwError, setPwError]   = useState("")
-
   useEffect(() => {
     fetch("/api/profile", { credentials: "include", cache: "no-store" })
-      .then((r) => r.ok ? r.json() : null)
+      .then((r) => {
+        if (!r.ok) throw new Error("Unable to load profile")
+        return r.json()
+      })
       .then((data) => {
         if (data) {
           setProfile(data)
           setName(data.name ?? "")
         }
       })
-      .catch(() => {})
+      .catch(() => setError("Unable to load your profile."))
       .finally(() => setLoading(false))
   }, [])
 
@@ -71,6 +64,7 @@ export default function ProfilePage() {
         body: JSON.stringify({ name: name.trim() }),
       })
       if (!res.ok) throw new Error("Failed to save")
+      setProfile(await res.json())
       setSuccess(true)
       setTimeout(() => setSuccess(false), 3000)
     } catch {
@@ -80,38 +74,11 @@ export default function ProfilePage() {
     }
   }
 
-  const handleChangePassword = async () => {
-    if (!currPw || !newPw || !confPw) return
-    if (newPw !== confPw) { setPwError("Passwords don't match"); return }
-    if (newPw.length < 8) { setPwError("Must be at least 8 characters"); return }
-    setPwSaving(true)
-    setPwError("")
-    try {
-      const res = await fetch("/api/profile/password", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword: currPw, newPassword: newPw }),
-      })
-      if (!res.ok) {
-        const data = await res.json()
-        throw new Error(data.error ?? "Failed")
-      }
-      setPwSuccess(true)
-      setCurrPw(""); setNewPw(""); setConfPw("")
-      setTimeout(() => setPwSuccess(false), 3000)
-    } catch (error: unknown) {
-      setPwError(getErrorMessage(error, "Failed to update password"))
-    } finally {
-      setPwSaving(false)
-    }
-  }
-
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" })
     try {
       await signOut({ redirectUrl: "/login" })
     } catch {
-      window.location.assign("/login")
+      setError("Could not sign out. Please try again.")
     }
   }
 
@@ -195,54 +162,13 @@ export default function ProfilePage() {
           {error   && <p className="text-xs text-red-400">{error}</p>}
         </div>
 
-        {/* Email — read only */}
         <div className="rounded-2xl border border-white/8 bg-white/3 p-6 space-y-4">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/30">Email Address</p>
-          <div className="rounded-xl border border-white/8 bg-white/3 px-4 py-2.5">
-            <p className="text-sm text-white/50">{profile?.email}</p>
-          </div>
-          <p className="text-xs text-white/20">Email cannot be changed after registration.</p>
+          <h2 className="text-sm font-bold text-white">Sign-in and security</h2>
+          <p className="text-sm text-white/70">Manage your email address, password and connected accounts.</p>
+          <button onClick={() => openUserProfile()} className="rounded-xl border border-emerald-400/30 px-4 py-3 text-sm font-semibold text-emerald-300">
+            Manage account
+          </button>
         </div>
-
-        {/* Change password */}
-        {profile?.authProvider === "clerk" ? (
-          <div className="rounded-2xl border border-white/8 bg-white/3 p-6 space-y-3">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/30">Password</p>
-            <p className="text-sm text-white/45">
-              This account is managed by Clerk, so password changes happen through the Clerk session instead of this app.
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-white/8 bg-white/3 p-6 space-y-4">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/30">Change Password</p>
-
-            {[
-              { label: "Current Password",  value: currPw, set: setCurrPw },
-              { label: "New Password",       value: newPw,  set: setNewPw  },
-              { label: "Confirm New",        value: confPw, set: setConfPw },
-            ].map((f) => (
-              <input
-                key={f.label}
-                type="password"
-                value={f.value}
-                onChange={(e) => f.set(e.target.value)}
-                placeholder={f.label}
-                className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white/80 placeholder:text-white/25 focus:outline-none focus:border-emerald-400/40 transition-colors"
-              />
-            ))}
-
-            {pwError   && <p className="text-xs text-red-400">{pwError}</p>}
-            {pwSuccess && <p className="text-xs text-emerald-400">✓ Password updated</p>}
-
-            <button
-              onClick={handleChangePassword}
-              disabled={pwSaving || !currPw || !newPw || !confPw}
-              className="w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm font-bold text-white/70 hover:bg-white/10 hover:text-white transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {pwSaving ? "Updating..." : "Update Password"}
-            </button>
-          </div>
-        )}
 
         {/* Danger zone */}
         <div className="rounded-2xl border border-red-400/15 bg-red-400/5 p-6 space-y-3">

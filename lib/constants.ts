@@ -6,14 +6,6 @@ export const APP_SEO_DESCRIPTION =
   "ESTHETIQUE is an eco-friendly clothing brand where style meets purpose, blending sustainable fashion, plant-based impact, and modern everyday wear."
 export const APP_URL     = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
 
-// ─── Auth ─────────────────────────────────────────────────────────────────────
-
-export const AUTH_COOKIE_NAME  = "token"
-export const AUTH_TOKEN_EXPIRY = "7d"          // must match jwt.ts
-export const AUTH_COOKIE_MAX_AGE = 60 * 60 * 24 * 7  // 7 days in seconds
-
-// ─── Routes ───────────────────────────────────────────────────────────────────
-
 export const ROUTES = {
   home:       "/",
   login:      "/login",
@@ -42,11 +34,6 @@ export const PROTECTED_ROUTES = [
 // ─── API Routes ───────────────────────────────────────────────────────────────
 
 export const API = {
-  auth: {
-    login:    "/api/auth/login",
-    register: "/api/auth/register",
-    logout:   "/api/auth/logout",
-  },
   products:       "/api/products",
   product:        (slug: string) => `/api/products/${slug}`,
   cart:           "/api/cart",

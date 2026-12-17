@@ -120,8 +120,8 @@ export default function RootLayout({
         <ClerkProvider
           signInUrl="/login"
           signUpUrl="/register"
-          afterSignInUrl="/onboarding"
-          afterSignUpUrl="/onboarding"
+          signInFallbackRedirectUrl="/callback"
+          signUpFallbackRedirectUrl="/callback"
         >
           <ToastProvider>
             <LayoutShell>{children}</LayoutShell>

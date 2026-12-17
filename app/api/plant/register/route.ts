@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server"
 import { Prisma } from "@prisma/client"
 import { prisma } from "@/server/db/prisma"
 import { registerPlantSchema } from "@/lib/validators"

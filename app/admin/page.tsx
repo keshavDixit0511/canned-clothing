@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/server/auth/admin"
 import Link from "next/link"
 import { prisma } from "@/server/db/prisma"
 import { Badge } from "@/components/ui/Badge"
@@ -7,10 +8,12 @@ import { getProductAvailabilityMeta, getLeadWillingToPayRangeLabel } from "@/lib
 export const dynamic = "force-dynamic"
 
 export default async function AdminDashboardPage() {
-  const [totalProducts, totalLeads, newLeads, products, leadRanges] = await Promise.all([
+  await requireAdminPage()
+  const [totalProducts, totalLeads, newLeads, customers, products, leadRanges] = await Promise.all([
     prisma.product.count(),
     prisma.productInterestLead.count(),
     prisma.productInterestLead.count({ where: { status: "NEW" } }),
+    prisma.user.count({ where: { role: "USER", disabledAt: null, clerkUserId: { not: null } } }),
     prisma.product.findMany({
       select: {
         id: true,
@@ -50,9 +53,10 @@ export default async function AdminDashboardPage() {
           </p>
         </Card>
         <Card variant="elevated">
-          <p className="text-xs uppercase tracking-[0.2em] text-white/35">Validation stage</p>
-          <p className="mt-3 text-lg font-semibold text-white">Lean launch focus</p>
-          <p className="mt-1 text-sm text-white/45">Collect interest before scaling inventory.</p>
+          <Link href="/admin/customers" className="block hover:text-emerald-300">
+            <p className="text-xs uppercase tracking-[0.2em] text-white/60">Customers</p>
+            <p className="mt-3 text-4xl">{customers}</p>
+          </Link>
         </Card>
       </div>
 

@@ -1,61 +1,8 @@
-// import { cookies } from "next/headers"
-
-// async function getOrders() {
-//   const cookieStore = await cookies()
-
-//   const res = await fetch(`/api/orders`, {
-//     headers: {
-//       Cookie: cookieStore.toString()
-//     },
-//     cache: "no-store"
-//   })
-
-//   if (!res.ok) return []
-
-//   return res.json()
-// }
-
-// export default async function OrdersPage() {
-//   const orders = await getOrders()
-
-//   return (
-//     <div className="max-w-6xl mx-auto px-6 py-10">
-//       <h1 className="text-3xl font-bold mb-8">Your Orders</h1>
-
-//       <div className="space-y-6">
-//         {orders.map((order) => (
-//           <div
-//             key={order.id}
-//             className="border rounded-xl p-6 flex justify-between"
-//           >
-//             <div>
-//               <p className="font-semibold">
-//                 Order #{order.id}
-//               </p>
-
-//               <p className="text-sm text-gray-500">
-//                 {new Date(order.createdAt).toDateString()}
-//               </p>
-//             </div>
-
-//             <div className="font-bold">
-//               ₹{order.total}
-//             </div>
-//           </div>
-//         ))}
-//       </div>
-//     </div>
-//   )
-// }
-
-// app/orders/page.tsx
-
-import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import Image from "next/image"
 import { prisma } from "@/server/db/prisma"
-import { verifyToken } from "@/lib/auth/jwt"
+import { getSession } from "@/lib/auth"
 import { cn } from "@/lib/utils"
 import { getOrderStatusMeta } from "@/lib/order-status"
 
@@ -89,16 +36,8 @@ type OrderRecord = OrdersResult[number]
 type OrderItemRecord = OrderRecord["items"][number]
 
 async function getOrders(): Promise<OrdersResult | null> {
-  try {
-    const cookieStore = await cookies()
-    const token = cookieStore.get("token")?.value
-    if (!token) return null
-
-    const payload = verifyToken(token)
-    return fetchOrdersForUser(payload.userId)
-  } catch {
-    return null
-  }
+  const session = await getSession()
+  return session ? fetchOrdersForUser(session.userId) : null
 }
 
 export default async function OrdersPage() {

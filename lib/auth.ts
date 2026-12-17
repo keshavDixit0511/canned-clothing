@@ -1,66 +1,34 @@
-//lib/auth.ts
-import { cookies } from "next/headers"
-import { verifyToken, type TokenPayload } from "@/lib/auth/jwt"
+import { auth } from "@clerk/nextjs/server"
+import { prisma } from "@/server/db/prisma"
+import { AuthError, customerSelect, syncCurrentCustomer } from "@/server/auth/customer"
 
-/**
- * Lightweight auth error used by route handlers to distinguish
- * authentication/authorization failures from unexpected server errors.
- */
-export class AuthError extends Error {
-  constructor(
-    message: string,
-    public status = 401
-  ) {
-    super(message)
-    this.name = "AuthError"
+export { AuthError }
+
+// The Clerk session establishes identity. Shop data and roles use the local ID.
+// Request is accepted for compatibility with the existing route handlers.
+export async function getSession(request?: Pick<Request, "headers"> | null) {
+  void request
+  const { userId } = await auth()
+  if (!userId) return null
+
+  const user = await prisma.user.findUnique({
+    where: { clerkUserId: userId },
+    select: customerSelect,
+  }) ?? await syncCurrentCustomer(userId)
+
+  if (user.disabledAt) throw new AuthError("Account disabled", 403)
+  return {
+    userId: user.id,
+    email: user.email,
+    role: user.role,
+    clerkUserId: userId,
+    authProvider: "clerk" as const,
   }
 }
 
-/**
- * Reads and verifies the auth_token cookie on the server.
- * Use inside Server Components, Route Handlers, and Server Actions.
- *
- * @returns TokenPayload if valid, null otherwise
- *
- * @example
- * const session = await getSession()
- * if (!session) redirect("/login")
- */
-function getBearerTokenFromRequest(request?: Pick<Request, "headers"> | null) {
-  const header = request?.headers.get("authorization") ?? request?.headers.get("Authorization")
-  if (!header) return null
-
-  const [scheme, token] = header.split(" ")
-  if (scheme?.toLowerCase() !== "bearer" || !token) return null
-  return token.trim()
-}
-
-export async function getSession(
-  request?: Pick<Request, "headers"> | null
-): Promise<TokenPayload | null> {
-  try {
-    const cookieStore = await cookies()
-    const cookieToken = cookieStore.get("token")?.value
-    const bearerToken = getBearerTokenFromRequest(request)
-    const token = cookieToken ?? bearerToken
-    if (!token) return null
-    return verifyToken(token)
-  } catch {
-    return null
-  }
-}
-
-/**
- * Same as getSession() but throws a 401-style error if unauthenticated.
- * Use in Route Handlers where you want to fail fast.
- *
- * @example
- * const session = await requireSession()
- * // guaranteed: session.userId, session.email, session.role
- */
 export async function requireSession(
   request?: Pick<Request, "headers"> | null
-): Promise<TokenPayload> {
+) {
   const session = await getSession(request)
   if (!session) {
     throw new AuthError("Unauthorized", 401)
@@ -74,7 +42,7 @@ export async function requireSession(
  */
 export async function requireAdminSession(
   request?: Pick<Request, "headers"> | null
-): Promise<TokenPayload> {
+) {
   const session = await requireSession(request)
   if (session.role !== "ADMIN") {
     throw new AuthError("Forbidden", 403)

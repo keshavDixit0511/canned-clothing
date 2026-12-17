@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     let rank = entry.rank
     if (!rank) {
       rank = await prisma.leaderboard.count({
-        where: { points: { gt: entry.points } },
+        where: { points: { gt: entry.points }, user: { disabledAt: null } },
       }) + 1
     }
 

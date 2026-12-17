@@ -57,7 +57,7 @@
 // components/cart/CartDrawer.tsx
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import Link from "next/link"
 import Image from "next/image"
 import { useCartStore } from "@/store/cartStore"
@@ -71,12 +71,6 @@ function formatINR(p: number) {
 
 export function CartDrawer() {
   const { items, isOpen, closeCart, removeItem, updateQuantity } = useCartStore()
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
-
   // Sync cart with server on open
   useEffect(() => {
     if (!isOpen) return
@@ -94,8 +88,6 @@ export function CartDrawer() {
   const tax      = Math.round(subtotal * 0.18)
   const total    = subtotal + tax
 
-  if (!mounted) return null
-
   return (
     <>
       {/* Backdrop */}
@@ -107,7 +99,7 @@ export function CartDrawer() {
       )}
 
       {/* Drawer panel */}
-      <div
+      <div inert={!isOpen}
         className={cn(
           "fixed right-0 top-0 bottom-0 z-50 flex flex-col",
           "w-full sm:w-96",

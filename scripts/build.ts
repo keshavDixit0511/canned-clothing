@@ -23,7 +23,7 @@ const generate = spawnSync("prisma", ["generate"], {
 if (generate.error) throw generate.error
 if (generate.status !== 0) process.exit(generate.status ?? 1)
 
-const build = spawnSync("next", ["build", "--experimental-build-mode", "compile"], {
+const build = spawnSync("next", ["build"], {
   stdio: "inherit",
   env,
 })

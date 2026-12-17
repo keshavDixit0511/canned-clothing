@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import Link from "next/link"
+import { useClerk } from "@clerk/nextjs"
+import { safeNextPath } from "@/lib/auth/redirect"
 import { Card, CardHeader } from "@/components/ui/Card"
 import { Button } from "@/components/ui/Button"
 import { Input, Select, Textarea } from "@/components/ui/Input"
@@ -58,20 +59,9 @@ const INITIAL_FORM: OnboardingFormState = {
   pincode: "",
 }
 
-function safeNextPath(value: string | null) {
-  if (!value) return "/dashboard"
-  const trimmed = value.trim()
-  if (!trimmed || trimmed.startsWith("//") || !trimmed.startsWith("/")) {
-    return "/dashboard"
-  }
-  if (trimmed === "/onboarding") {
-    return "/dashboard"
-  }
-  return trimmed
-}
-
 export default function OnboardingPage() {
   const router = useRouter()
+  const { signOut } = useClerk()
   const searchParams = useSearchParams()
   const redirectingRef = useRef(false)
   const [loading, setLoading] = useState(true)
@@ -96,11 +86,11 @@ export default function OnboardingPage() {
         })
 
         if (response.status === 401) {
-          router.replace(`/login?redirect=${encodeURIComponent("/onboarding")}`)
+          router.replace(`/login?redirect=${encodeURIComponent(nextPath)}`)
           return
         }
 
-        const data = (await response.json()) as ProfilePayload | { error?: string }
+        const data = (await response.json()) as ProfilePayload | { error: string }
         if (!mounted) return
 
         if ("error" in data) {
@@ -115,13 +105,7 @@ export default function OnboardingPage() {
           return
         }
 
-        const fullName = getDisplayName({
-          name: data.name,
-          firstName: data.firstName,
-          lastName: data.lastName,
-          email: data.email,
-          fallback: "",
-        })
+        const fullName = data.name === data.email?.split("@")[0] ? "" : data.name
         const nameParts = splitFullName(fullName)
 
         setProfile(data)
@@ -191,6 +175,15 @@ export default function OnboardingPage() {
     }
   }
 
+  if (!loading && !profile && error) {
+    return (
+      <div role="alert" className="mx-auto max-w-md py-24 text-center">
+        <p>{error}</p>
+        <button className="mt-4 text-emerald-300" onClick={() => window.location.reload()}>Try again</button>
+      </div>
+    )
+  }
+
   if (loading) {
     return (
       <div className="min-h-[calc(100vh-8rem)] flex items-center justify-center p-4">
@@ -233,7 +226,7 @@ export default function OnboardingPage() {
               <div className="grid gap-3 sm:grid-cols-3">
                 {[
                   "Used for delivery and receipts",
-                  "Saved locally in Prisma",
+                  "Ready for checkout",
                   "Only asked once after sign-in",
                 ].map((item) => (
                   <div
@@ -252,7 +245,7 @@ export default function OnboardingPage() {
                 />
                 <div className="space-y-2 text-sm text-white/50">
                   <p className="text-white/80">{displayName}</p>
-                  <p>{profile?.email ?? "Email linked through Clerk"}</p>
+                  <p>{profile?.email ?? "Your email address"}</p>
                 </div>
               </div>
             </div>
@@ -269,7 +262,7 @@ export default function OnboardingPage() {
                 Tell us where to send it
               </h2>
               <p className="text-sm text-white/45">
-                All fields below are stored in your local Prisma profile.
+                You can review your delivery details at checkout.
               </p>
             </div>
 
@@ -299,6 +292,7 @@ export default function OnboardingPage() {
               value={form.gender}
               onChange={(event) => updateField("gender", event.target.value)}
               disabled={saving}
+              required
               options={GENDER_OPTIONS}
               placeholder="Select gender"
             />
@@ -385,12 +379,13 @@ export default function OnboardingPage() {
 
             <div className="text-center text-sm text-white/50">
               Need to adjust your account first?{" "}
-              <Link
-                href="/login"
+              <button
+                type="button"
+                onClick={() => void signOut({ redirectUrl: "/login?next=" + encodeURIComponent(nextPath) })}
                 className="font-semibold text-emerald-400 transition-colors hover:text-emerald-300"
               >
                 Sign out and switch user
-              </Link>
+              </button>
             </div>
           </form>
         </Card>

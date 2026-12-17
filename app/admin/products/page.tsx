@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/server/auth/admin"
 import Link from "next/link"
 import { prisma } from "@/server/db/prisma"
 import { Card } from "@/components/ui/Card"
@@ -15,6 +16,7 @@ function formatINR(amount: number) {
 }
 
 export default async function AdminProductsPage() {
+  await requireAdminPage()
   const products = await prisma.product.findMany({
     include: {
       images: { orderBy: { order: "asc" } },

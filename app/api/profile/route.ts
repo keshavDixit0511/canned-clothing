@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server"
-import { currentUser } from "@clerk/nextjs/server"
 import { prisma } from "@/server/db/prisma"
-import { getSession, requireSession, isAuthError } from "@/lib/auth"
+import { requireSession, isAuthError } from "@/lib/auth"
 import { getDisplayName, splitFullName } from "@/lib/profile"
 import { profileUpdateSchema } from "@/lib/validators"
 
@@ -16,134 +15,23 @@ function noStoreJson(body: unknown, init?: ResponseInit) {
   return response
 }
 
-function normalizeUserRow(user: {
-  name: string | null
-  firstName: string | null
-  lastName: string | null
-  email: string
-  image: string | null
-  role: string
-  gender: string | null
-  addressLine1: string | null
-  addressLine2: string | null
-  city: string | null
-  state: string | null
-  country: string | null
-  pincode: string | null
-  onboardingCompleted: boolean
-  clerkUserId?: string | null
-}, authProvider: "local" | "clerk") {
-  return {
-    ...user,
-    name: getDisplayName({
-      name: user.name,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-    }),
-    authProvider,
-  }
-}
+const profileFields = {
+  id: true, name: true, firstName: true, lastName: true, email: true, image: true,
+  role: true, gender: true, addressLine1: true, addressLine2: true, city: true,
+  state: true, country: true, pincode: true, onboardingCompleted: true,
+} as const
 
 export async function GET(req: Request) {
   try {
-    const session = await getSession(req)
-    if (!session) {
-      return noStoreJson({
-        name: null,
-        firstName: null,
-        lastName: null,
-        email: null,
-        image: null,
-        role: null,
-        gender: null,
-        addressLine1: null,
-        addressLine2: null,
-        city: null,
-        state: null,
-        country: null,
-        pincode: null,
-        onboardingCompleted: false,
-        authProvider: null,
-      })
-    }
-
+    const session = await requireSession(req)
     const user = await prisma.user.findUnique({
       where: { id: session.userId },
-      select: {
-        name: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        image: true,
-        role: true,
-        gender: true,
-        addressLine1: true,
-        addressLine2: true,
-        city: true,
-        state: true,
-        country: true,
-        pincode: true,
-        onboardingCompleted: true,
-      },
+      select: profileFields,
     })
-
-    if (user) {
-      return noStoreJson(normalizeUserRow(user, session.authProvider ?? "local"))
-    }
-
-    if (session.authProvider === "clerk") {
-      const clerkUser = await currentUser()
-      if (clerkUser) {
-        const email =
-          clerkUser.primaryEmailAddress?.emailAddress ??
-          clerkUser.emailAddresses[0]?.emailAddress ??
-          null
-        const displayName = getDisplayName({
-          firstName: clerkUser.firstName ?? "",
-          lastName: clerkUser.lastName ?? "",
-          email,
-        })
-        const clerkNameParts = splitFullName(displayName)
-
-        return noStoreJson({
-          name: displayName,
-          firstName: clerkUser.firstName ?? clerkNameParts.firstName ?? null,
-          lastName: clerkUser.lastName ?? clerkNameParts.lastName ?? null,
-          email,
-          image: clerkUser.imageUrl ?? null,
-          role: "USER",
-          gender: null,
-          addressLine1: null,
-          addressLine2: null,
-          city: null,
-          state: null,
-          country: null,
-          pincode: null,
-          onboardingCompleted: false,
-          authProvider: "clerk",
-        })
-      }
-    }
-
-    return noStoreJson({
-      name: null,
-      firstName: null,
-      lastName: null,
-      email: null,
-      image: null,
-      role: null,
-      gender: null,
-      addressLine1: null,
-      addressLine2: null,
-      city: null,
-      state: null,
-      country: null,
-      pincode: null,
-      onboardingCompleted: false,
-      authProvider: session.authProvider ?? null,
-    })
-  } catch {
+    if (!user) return noStoreJson({ error: "User not found" }, { status: 404 })
+    return noStoreJson({ ...user, name: getDisplayName(user), authProvider: "clerk" })
+  } catch (error) {
+    if (isAuthError(error)) return noStoreJson({ error: error.message }, { status: error.status })
     return noStoreJson({ error: "Failed to fetch profile" }, { status: 500 })
   }
 }
@@ -152,27 +40,15 @@ export async function PATCH(req: Request) {
   try {
     const payload = await requireSession(req)
     const body = await req.json()
-    const data = profileUpdateSchema.parse(body)
+    const parsed = profileUpdateSchema.safeParse(body)
+    if (!parsed.success) {
+      return noStoreJson({ error: parsed.error.issues[0].message }, { status: 400 })
+    }
+    const data = parsed.data
 
     const current = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: {
-        id: true,
-        name: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        image: true,
-        role: true,
-        gender: true,
-        addressLine1: true,
-        addressLine2: true,
-        city: true,
-        state: true,
-        country: true,
-        pincode: true,
-        onboardingCompleted: true,
-      },
+      select: profileFields,
     })
 
     if (!current) {
@@ -227,27 +103,12 @@ export async function PATCH(req: Request) {
           ? true
           : current.onboardingCompleted,
       },
-      select: {
-        name: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        image: true,
-        role: true,
-        gender: true,
-        addressLine1: true,
-        addressLine2: true,
-        city: true,
-        state: true,
-        country: true,
-        pincode: true,
-        onboardingCompleted: true,
-      },
+      select: profileFields,
     })
 
     return NextResponse.json({
       ...updated,
-      authProvider: payload.authProvider ?? "local",
+      authProvider: "clerk",
     })
   } catch (error) {
     if (isAuthError(error)) {

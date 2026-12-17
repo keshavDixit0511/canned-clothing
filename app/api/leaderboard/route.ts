@@ -4,6 +4,7 @@ import { prisma } from "@/server/db/prisma"
 
 async function fetchLeaderboardEntries(limit: number) {
   return prisma.leaderboard.findMany({
+    where: { user: { disabledAt: null } },
     take:    limit,
     orderBy: { points: "desc" },
     include: {

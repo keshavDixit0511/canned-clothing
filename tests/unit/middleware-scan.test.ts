@@ -1,17 +1,33 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
-import { middleware } from "@/middleware"
+import middleware from "@/middleware"
 
-describe("middleware QR routing", () => {
-  it("allows public scan pages without a token", () => {
-    const response = middleware(new NextRequest("http://localhost/scan/abc123"))
-    expect(response.headers.get("location")).toBeNull()
-    expect(response.status).toBe(200)
-  })
+const { auth } = vi.hoisted(() => ({ auth: vi.fn() }))
+vi.mock("@clerk/nextjs/server", () => ({
+  clerkMiddleware: (handler: (auth: unknown, req: NextRequest) => Promise<Response>) =>
+    (req: NextRequest) => handler(auth, req),
+}))
 
-  it("still protects dashboard pages without a token", () => {
-    const response = middleware(new NextRequest("http://localhost/dashboard/plants"))
-    expect(response.status).toBe(307)
-    expect(response.headers.get("location")).toContain("/login?redirect=%2Fdashboard%2Fplants")
-  })
+async function visit(path: string, userId: string | null = null) {
+  auth.mockResolvedValue({ userId })
+  const req = new NextRequest("http://localhost" + path)
+  req.cookies.set("token", "obsolete-cookie")
+  const run = middleware as unknown as (req: NextRequest) => Promise<Response>
+  return run(req)
+}
+
+describe("Clerk middleware", () => {
+  it.each(["/scan/abc123", "/api/plant?qrCode=abc", "/login", "/register", "/api/webhooks/clerk"])(
+    "leaves %s accessible without a session", async path => {
+      expect((await visit(path)).status).toBe(200)
+    })
+  it.each(["/dashboard/plants", "/checkout?step=1", "/admin/customers", "/cart", "/orders"])(
+    "preserves the intended destination for %s and ignores legacy cookies", async path => {
+      const response = await visit(path)
+      expect(response.status).toBe(307)
+      const target = new URL(response.headers.get("location")!)
+      expect(target.pathname).toBe("/login")
+      expect(target.searchParams.get("redirect")).toBe(path)
+      expect((await visit(path, "user_1")).status).toBe(200)
+    })
 })

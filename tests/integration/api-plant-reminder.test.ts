@@ -57,7 +57,7 @@ describe("POST /api/plant/reminder", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           plantId: "plant_1",
-          time: "2026-03-27T08:00:00.000Z",
+          time: new Date(Date.now() + 86_400_000).toISOString(),
         }),
       }) as never
     )

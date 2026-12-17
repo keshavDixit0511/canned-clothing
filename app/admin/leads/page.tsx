@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/server/auth/admin"
 import Link from "next/link"
 import { prisma } from "@/server/db/prisma"
 import { Card } from "@/components/ui/Card"
@@ -13,6 +14,7 @@ import {
 export const dynamic = "force-dynamic"
 
 export default async function AdminLeadsPage() {
+  await requireAdminPage()
   const leads = await prisma.productInterestLead.findMany({
     orderBy: { createdAt: "desc" },
     include: {

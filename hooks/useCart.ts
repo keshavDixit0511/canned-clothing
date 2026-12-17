@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { useAuth } from "@clerk/nextjs"
 import { useCartStore } from "@/store/cartStore"
 import { getErrorMessage } from "@/lib/error-message"
 
@@ -29,6 +30,7 @@ interface CartState {
 }
 
 export function useCart() {
+  const { userId } = useAuth()
   const store = useCartStore()
   const setStoreItems = useCartStore((state) => state.setItems)
   const clearStoreCart = useCartStore((state) => state.clearCart)
@@ -40,11 +42,12 @@ export function useCart() {
     error: null,
   })
 
-  const fetchCart = useCallback(async () => {
+  const fetchCart = useCallback(async (signal?: AbortSignal) => {
     setState((current) => ({ ...current, loading: true, error: null }))
 
     try {
-      const res = await fetch("/api/cart", { credentials: "include" })
+      const res = await fetch("/api/cart", { credentials: "include", signal })
+      if (signal?.aborted) return
       if (!res.ok) {
         if (res.status === 401) {
           clearStoreCart()
@@ -56,6 +59,7 @@ export function useCart() {
       }
 
       const data = await res.json()
+      if (signal?.aborted) return
       const normalizedItems = Array.isArray(data.items)
         ? data.items.map((item: CartItemData) => ({
             productId: item.productId,
@@ -76,6 +80,7 @@ export function useCart() {
         error: null,
       })
     } catch (error: unknown) {
+      if (signal?.aborted) return
       setState((current) => ({
         ...current,
         loading: false,
@@ -85,8 +90,11 @@ export function useCart() {
   }, [clearStoreCart, setStoreItems])
 
   useEffect(() => {
-    fetchCart()
-  }, [fetchCart])
+    const controller = new AbortController()
+    clearStoreCart()
+    if (userId) void fetchCart(controller.signal)
+    return () => controller.abort()
+  }, [fetchCart, clearStoreCart, userId])
 
   const addItem = useCallback(
     async (productId: string, quantity = 1): Promise<{ success: boolean; error?: string }> => {
@@ -185,6 +193,6 @@ export function useCart() {
     addItem,
     updateQuantity,
     removeItem,
-    refetch: fetchCart,
+    refetch: () => fetchCart(),
   }
 }

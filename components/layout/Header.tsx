@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils"
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
 interface UserStats {
+  clerkId: string
+  isAdmin: boolean
   name: string
   image: string | null
   plantsCount: number
@@ -204,17 +206,17 @@ function UserMenu({ user }: { user: UserStats }) {
   }, [])
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" })
     try {
       await signOut({ redirectUrl: "/login" })
     } catch {
-      window.location.assign("/login")
+      window.alert("Could not sign out. Please try again.")
     }
   }
 
   const initials = getInitials(user.name, "EU")
 
   const menuItems = [
+    ...(user.isAdmin ? [{ label: "Admin", href: "/admin", emoji: "⚙" }] : []),
     { label: "Dashboard",   href: "/dashboard",          emoji: "📊" },
     { label: "My Plants",   href: "/dashboard/plants",   emoji: "🌱" },
     { label: "Eco Impact",  href: "/dashboard/eco-impact", emoji: "🌍" },
@@ -309,6 +311,7 @@ export function Header() {
   const pathname = usePathname()
   const [user, setUser] = useState<UserStats | null>(null)
   const { isLoaded: clerkLoaded, isSignedIn: clerkSignedIn, user: clerkUser } = useUser()
+  const clerkId = clerkUser?.id
   const [scrolled, setScrolled] = useState(false)
 
   // Hydrate the cart store from the server in one stable global location.
@@ -323,6 +326,8 @@ export function Header() {
 
   // Fetch user + stats
   useEffect(() => {
+    if (!clerkSignedIn || !clerkId || ["/login", "/register", "/callback"].includes(pathname)) return
+    let active = true
     ;(async () => {
       try {
         const [ecoRes, lbRes, profileRes] = await Promise.all([
@@ -331,7 +336,7 @@ export function Header() {
           fetch("/api/profile", { credentials: "include", cache: "no-store" }),
         ])
         if (!ecoRes.ok || !profileRes.ok) {
-          setUser(null)
+          if (active) setUser(null)
           return
         }
         const [eco, lb, profile] = await Promise.all([
@@ -339,7 +344,10 @@ export function Header() {
           lbRes.ok ? lbRes.json() : { points: 0, rank: null },
           profileRes.json(),
         ])
+        if (!active) return
         setUser({
+          clerkId,
+          isAdmin: profile.role === "ADMIN",
           name: profile.name ?? "ESTHETIQUE User",
           image: profile.image ?? null,
           plantsCount: eco.treesPlanted ?? 0,
@@ -350,23 +358,27 @@ export function Header() {
         // Not logged in — header renders without user section
       }
     })()
-  }, [pathname])
+    return () => { active = false }
+  }, [pathname, clerkSignedIn, clerkId])
 
+  const current = user?.clerkId === clerkUser?.id ? user : null
   const sessionUser =
     clerkLoaded && clerkSignedIn && clerkUser
       ? {
+          clerkId: clerkUser.id,
+          isAdmin: current?.isAdmin ?? false,
           name: getDisplayName({
-            name: clerkUser.fullName ?? null,
+            name: current?.name ?? clerkUser.fullName ?? null,
             firstName: clerkUser.firstName ?? null,
             lastName: clerkUser.lastName ?? null,
             email: clerkUser.primaryEmailAddress?.emailAddress ?? null,
           }),
           image: clerkUser.imageUrl ?? null,
-          plantsCount: user?.plantsCount ?? 0,
-          leaderboardPoints: user?.leaderboardPoints ?? 0,
-          leaderboardRank: user?.leaderboardRank ?? null,
+          plantsCount: current?.plantsCount ?? 0,
+          leaderboardPoints: current?.leaderboardPoints ?? 0,
+          leaderboardRank: current?.leaderboardRank ?? null,
         }
-      : user
+      : null
 
   const navLinks = [
     { label: "Shop",       href: "/products" },
@@ -432,14 +444,14 @@ export function Header() {
           <div className="flex items-center gap-2">
             <Link
               href="/login"
-              className="hidden sm:block text-sm font-medium text-white/50 hover:text-white transition-colors"
+              className="shrink-0 text-sm font-medium text-white/75 hover:text-white transition-colors"
             >
               Sign in
             </Link>
             <Link
               href="/register"
               className={cn(
-                "rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5",
+                "hidden sm:block rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5",
                 "text-sm font-semibold text-emerald-400",
                 "hover:bg-emerald-400/20 hover:border-emerald-400/50 transition-all duration-200"
               )}

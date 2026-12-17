@@ -16,12 +16,11 @@ const VALID_STAGES = ["SEEDED", "SPROUT", "GROWING", "MATURE"] as const
 
 export async function GET(req: Request) {
   try {
-    const session = await getSession(req)
-
     const { searchParams } = new URL(req.url)
     const qrCodeParam = searchParams.get("qrCode")
 
     if (qrCodeParam) {
+      const session = await getSession(req)
       const qrCode = qrCodeSchema.parse(qrCodeParam)
       const plant = await prisma.plant.findUnique({
         where: { qrCode },

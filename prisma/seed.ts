@@ -9,7 +9,7 @@ import {
   Role,
 } from "@prisma/client"
 import { PrismaPg } from "@prisma/adapter-pg"
-import { hashPassword } from "../lib/auth/password"
+
 
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL,
@@ -151,7 +151,6 @@ async function resetDatabase() {
 }
 
 async function seedUsers() {
-  const password = await hashPassword("Demo@12345")
 
   const created = await Promise.all(
     userSeeds.map((user, index) =>
@@ -159,7 +158,6 @@ async function seedUsers() {
         data: {
           name: user.name,
           email: user.email,
-          password,
           role: user.role,
           createdAt: daysAgo(45 - index),
         },
@@ -431,8 +429,6 @@ async function main() {
   await seedEcoImpact()
 
   console.log("Database seeded successfully.")
-  console.log("Demo login: demo@esthetique.com / Demo@12345")
-  console.log("Admin login: admin@esthetique.com / Demo@12345")
 }
 
 main()

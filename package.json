@@ -10,6 +10,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "customer:link": "bun scripts/link-customer.ts",
+    "webhooks:dev": "bun scripts/clerk-webhooks.ts",
     "db:seed": "bunx prisma db seed"
   },
   "prisma": {
@@ -64,6 +66,8 @@
     "zustand": "^5.0.11"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.3.15",
+    "@electric-sql/pglite-socket": "0.0.20",
     "@tailwindcss/postcss": "^4",
     "@testing-library/react": "^16.3.2",
     "@types/bcrypt": "^6.0.0",
