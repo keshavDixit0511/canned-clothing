@@ -1,190 +1,56 @@
-import { redirect } from "next/navigation"
 import Link from "next/link"
-import Image from "next/image"
-import { prisma } from "@/server/db/prisma"
+import { redirect } from "next/navigation"
 import { getSession } from "@/lib/auth"
-import { cn } from "@/lib/utils"
+import { WAITLIST_ONLY } from "@/lib/commerce"
+import { SUPPORT_EMAIL } from "@/lib/constants"
 import { getOrderStatusMeta } from "@/lib/order-status"
+import { rupees } from "@/lib/checkout"
+import { history } from "@/server/checkout/history"
+import { CartSummary } from "@/components/cart/CartSummary"
+import { PaymentControls } from "@/components/checkout/PaymentControls"
 
 export const dynamic = "force-dynamic"
 
-async function fetchOrdersForUser(userId: string) {
-  return prisma.order.findMany({
-    where:   { userId },
-    orderBy: { createdAt: "desc" },
-    include: {
-      items: {
-        include: {
-          product: {
-            select: {
-              name:   true,
-              slug:   true,
-              images: { take: 1, orderBy: { order: "asc" } },
-            },
-          },
-        },
-      },
-      payment: {
-        select: { status: true, provider: true },
-      },
-    },
-  })
-}
-
-type OrdersResult = Awaited<ReturnType<typeof fetchOrdersForUser>>
-type OrderRecord = OrdersResult[number]
-type OrderItemRecord = OrderRecord["items"][number]
-
-async function getOrders(): Promise<OrdersResult | null> {
-  const session = await getSession()
-  return session ? fetchOrdersForUser(session.userId) : null
-}
-
 export default async function OrdersPage() {
-  const orders = await getOrders()
-
-  if (orders === null) {
-    redirect("/login?redirect=/orders")
-  }
-
-  return (
-    <div className="min-h-screen bg-[#060a06] pb-20">
-      <div className="mx-auto max-w-4xl px-4 sm:px-6 pt-24 space-y-8">
-
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.25em] text-white/30 mb-1">
-            Account
-          </p>
-          <h1
-            className="text-4xl sm:text-5xl text-white leading-none"
-            style={{ fontFamily: "var(--font-bebas, 'Bebas Neue', sans-serif)" }}
-          >
-            My Orders
-          </h1>
+  const session = await getSession()
+  if (!session) redirect("/login?redirect=/orders")
+  const orders = await history(session.userId)
+  return <div className="shop-page max-w-3xl">
+    <h1>My orders</h1>
+    {!orders.length && <p>You have no orders yet.</p>}
+    {orders.map(order => {
+      const test = !WAITLIST_ONLY && order.totalPaise != null
+      const pending = test && order.status === "PENDING" && !!order.expiresAt
+      const expired = pending && order.expiresAt! <= new Date()
+      const status = order.refundedAt ? "Refunded" : order.reviewReason ? "Payment under review"
+        : expired ? "Reservation expired" : pending ? "Awaiting payment"
+        : order.packedAt && order.status === "PAID" ? "Packed" : getOrderStatusMeta(order.status).label
+      return <article id={order.id} key={order.id} className="shop-panel scroll-mt-24 space-y-5">
+        <div className="flex flex-wrap justify-between gap-2">
+          <h2 className="font-semibold text-emerald-300">{status}</h2>
+          <span>{order.createdAt.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</span>
         </div>
-
-        {orders.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-24 text-center">
-            <p className="text-6xl mb-4">📦</p>
-            <h2
-              className="text-3xl text-white mb-2"
-              style={{ fontFamily: "var(--font-bebas, 'Bebas Neue', sans-serif)" }}
-            >
-              No Orders Yet
-            </h2>
-            <p className="text-sm text-white/40 mb-6 max-w-xs">
-              You haven&apos;t placed any orders. Shop our DK tins to get started.
-            </p>
-            <Link
-              href="/products"
-              className="rounded-2xl bg-emerald-500 hover:bg-emerald-400 px-6 py-3 text-sm font-bold text-white transition-colors"
-            >
-              Shop Now →
-            </Link>
+        <p className="text-sm text-white/70">{test && "Test · "}Order #{order.id}</p>
+        {order.items.map(item => <div className="flex justify-between gap-3" key={item.id}>
+          <div>
+            <Link href={"/products/" + item.product.slug}>{item.productName ?? item.product.name}</Link>
+            {item.sku && <p className="text-sm text-white/70">{item.sku} · {item.size} · {item.colour}</p>}
           </div>
-        )}
-
-        {orders.length > 0 && (
-          <div className="space-y-4">
-            {orders.map((order: OrderRecord) => {
-              const s = getOrderStatusMeta(order.status)
-              return (
-                <div
-                  key={order.id}
-                  className="rounded-2xl border border-white/8 bg-white/3 overflow-hidden hover:border-white/12 transition-colors"
-                >
-                  <div className="flex items-center justify-between gap-4 flex-wrap border-b border-white/6 px-5 py-4">
-                    <div>
-                      <p className="text-xs text-white/30 mb-0.5">Order ID</p>
-                      <p
-                        className="text-lg text-white tracking-wider"
-                        style={{ fontFamily: "var(--font-bebas, 'Bebas Neue', sans-serif)" }}
-                      >
-                        #{order.id.slice(-8).toUpperCase()}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-white/30 mb-0.5">Date</p>
-                      <p className="text-sm text-white/70">
-                        {new Date(order.createdAt).toLocaleDateString("en-IN", {
-                          day: "numeric", month: "short", year: "numeric",
-                        })}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-white/30 mb-0.5">Total</p>
-                      <p
-                        className="text-xl text-white"
-                        style={{ fontFamily: "var(--font-bebas, 'Bebas Neue', sans-serif)" }}
-                      >
-                        ₹{order.totalAmount.toLocaleString("en-IN")}
-                      </p>
-                    </div>
-                    <span className={cn("text-xs font-bold border rounded-full px-3 py-1", s.color)}>
-                      {s.label}
-                    </span>
-                  </div>
-
-                  <div className="divide-y divide-white/5">
-                    {order.items.map((item: OrderItemRecord) => (
-                      <div key={item.id} className="flex items-center gap-4 px-5 py-3">
-                        <div className="relative h-12 w-12 shrink-0 rounded-xl border border-white/8 bg-white/5 overflow-hidden flex items-center justify-center">
-                          {item.product.images[0] ? (
-                            <Image
-                              src={item.product.images[0].url}
-                              alt={item.product.name}
-                              fill
-                              sizes="48px"
-                              className="object-cover"
-                            />
-                          ) : (
-                            <span className="text-xl">🥫</span>
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-white/80 truncate">
-                            {item.product.name}
-                          </p>
-                          <p className="text-xs text-white/35">
-                            Qty: {item.quantity} × ₹{item.price.toLocaleString("en-IN")}
-                          </p>
-                        </div>
-                        <p className="text-sm font-bold text-white/70 shrink-0">
-                          ₹{(item.quantity * item.price).toLocaleString("en-IN")}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="border-t border-white/6 px-5 py-3 flex items-center justify-between gap-4 flex-wrap">
-                    <div>
-                      <p className="text-[10px] text-white/25 uppercase tracking-wider mb-0.5">
-                        Shipping to
-                      </p>
-                      <p className="text-xs text-white/50">
-                        {order.shippingName} · {order.shippingCity}, {order.shippingState}
-                      </p>
-                    </div>
-                    {order.payment && (
-                      <span
-                        className={cn(
-                          "text-[10px] font-bold border rounded-full px-2.5 py-0.5",
-                          order.payment.status === "SUCCESS"
-                            ? "border-emerald-400/20 bg-emerald-400/8 text-emerald-400"
-                            : "border-amber-400/20 bg-amber-400/8 text-amber-400"
-                        )}
-                      >
-                        {order.payment.provider} · {order.payment.status}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-
-      </div>
-    </div>
-  )
+          <p>{item.quantity} × {rupees(item.unitPaise ?? Math.round(item.price * 100))}</p>
+        </div>)}
+        {test ? <CartSummary amounts={{
+          subtotalPaise: order.subtotalPaise!, taxPaise: order.taxPaise!, shippingPaise: order.shippingPaise!, totalPaise: order.totalPaise!,
+        }} /> : <p>Total {rupees(Math.round(order.totalAmount * 100))}</p>}
+        <p className="whitespace-pre-line text-sm text-white/75">
+          {order.shippingName} · {order.shippingAddr}, {order.shippingCity}, {order.shippingState} {order.shippingZip}, {order.shippingCountry}
+        </p>
+        {order.tracking && <p>Tracking · {order.tracking}</p>}
+        {pending && !expired && <p>Reserved until {order.expiresAt!.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>}
+        {test && !order.refundedAt && <PaymentControls orderId={order.id}
+          payable={pending && !expired && !order.reviewReason} canCheck={!!order.payment?.providerOrderId} />}
+        {SUPPORT_EMAIL && <a className="text-sm underline" href={"mailto:" + SUPPORT_EMAIL + "?subject=Order%20" + order.id}>Contact support</a>}
+      </article>
+    })}
+    <Link href="/products" className="text-emerald-300">Browse collection →</Link>
+  </div>
 }

@@ -123,10 +123,11 @@ export function PlantStageBadge({
 export function PaymentStatusBadge({
   status,
 }: {
-  status: "PENDING" | "SUCCESS" | "FAILED"
+  status: "PENDING" | "SUCCESS" | "FAILED" | "REFUNDED"
 }) {
   const map: Record<string, { variant: BadgeVariant; label: string }> = {
     PENDING: { variant: "amber",   label: "Pending" },
+    REFUNDED: { variant: "gray", label: "Refunded" },
     SUCCESS: { variant: "emerald", label: "Paid" },
     FAILED:  { variant: "red",     label: "Failed" },
   }

@@ -1,42 +1,15 @@
-import { NextResponse } from "next/server"
-import { prisma } from "@/server/db/prisma"
 import { requireSession, isAuthError } from "@/lib/auth"
+import { personalImpact } from "@/server/impact"
 
 export async function GET(req: Request) {
-
   try {
-    const payload = await requireSession(req)
-
-    const plants = await prisma.plant.count({
-      where: {
-        userId: payload.userId
-      }
-    })
-
-    const orders = await prisma.order.count({
-      where: {
-        userId: payload.userId
-      }
-    })
-
-    const ecoScore = plants * 10
-
-    return NextResponse.json({
-      treesPlanted: plants,
-      orders,
-      ecoScore
-    })
-
+    const { userId } = await requireSession(req)
+    const data = await personalImpact(userId)
+    return Response.json({
+      ...data, treesPlanted: data.registered, ecoScore: data.points,
+    }, { headers: { "Cache-Control": "private, no-store" } })
   } catch (error) {
-    if (isAuthError(error)) {
-      return NextResponse.json({ error: error.message }, { status: error.status })
-    }
-
-    console.error("ECO_FETCH_ERROR", error)
-
-    return NextResponse.json(
-      { error: "Failed to fetch eco stats" },
-      { status: 500 }
-    )
+    if (isAuthError(error)) return Response.json({ error: error.message }, { status: error.status })
+    return Response.json({ error: "Could not load your garden." }, { status: 503 })
   }
 }

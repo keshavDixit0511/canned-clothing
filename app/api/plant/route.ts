@@ -1,14 +1,16 @@
+import { registryEnabled } from "@/server/tins"
 // app/api/plant/route.ts
 
 import { NextResponse } from "next/server"
 import { prisma } from "@/server/db/prisma"
 import { getSession, requireSession, isAuthError } from "@/lib/auth"
-import { qrCodeSchema } from "@/lib/validators"
+import { qrCodeSchema, updatePlantStageSchema } from "@/lib/validators"
 import { apiError } from "@/lib/api-response"
-import { getErrorMessage } from "@/lib/error-message"
 import { isForwardStageTransition, getStageRewardPoints } from "@/lib/plant-progress"
 
-const VALID_STAGES = ["SEEDED", "SPROUT", "GROWING", "MATURE"] as const
+function privateResponse(data: unknown) {
+  return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store", Vary: "Cookie, Authorization" } })
+}
 
 // ── GET /api/plant ────────────────────────────────────────────────────────────
 // GET /api/plant           → Plant[]  (all user plants)
@@ -19,47 +21,36 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url)
     const qrCodeParam = searchParams.get("qrCode")
 
-    if (qrCodeParam) {
+    if (qrCodeParam !== null) {
       const session = await getSession(req)
-      const qrCode = qrCodeSchema.parse(qrCodeParam)
+      const parsed = qrCodeSchema.safeParse(qrCodeParam)
+      if (!parsed.success) return apiError("Invalid QR code", 400)
+      const qrCode = parsed.data
       const plant = await prisma.plant.findUnique({
         where: { qrCode },
         select: {
-          id: true,
-          userId: true,
-          seedType: true,
-          stage: true,
-          createdAt: true,
-          product: {
-            select: {
-              id: true,
-              name: true,
-              slug: true,
-              seedType: true,
-            },
-          },
+          userId: true, seedType: true, stage: true,
+          product: { select: { name: true } },
         },
       })
 
       if (!plant) {
-        return apiError("Plant not found", 404, "PLANT_NOT_FOUND")
+        if (!registryEnabled()) return apiError("Tin registration is currently unavailable.", 503)
+        const tin = await prisma.issuedTin.findUnique({
+          where: { code: qrCode, revokedAt: null, claimedAt: null },
+          select: { seedType: true, product: { select: { name: true } } },
+        })
+        if (!tin) return apiError("This label is not active. Check the code or contact support.", 404, "TIN_NOT_FOUND")
+        return privateResponse({ plant: null, isOwner: false, tin })
       }
 
-      const isOwner = Boolean(session && plant.userId === session.userId)
-
-      // QR scans can happen outside the owner's dashboard, so anonymous and
-      // non-owner viewers only receive a minimal public view.
-      if (!isOwner) {
-        const publicPlant = { ...plant }
-        delete (publicPlant as { userId?: string }).userId
-        return NextResponse.json({
-          isOwner,
-          plant: publicPlant,
-        })
+      if (!session || plant.userId !== session.userId) {
+        const { seedType, stage, product } = plant
+        return privateResponse({ isOwner: false, plant: { seedType, stage, product: product && { name: product.name } } })
       }
 
       const fullPlant = await prisma.plant.findUnique({
-        where: { qrCode },
+        where: { qrCode, userId: session.userId },
         include: {
           product: true,
           growthLogs: { orderBy: { createdAt: "desc" } },
@@ -71,7 +62,7 @@ export async function GET(req: Request) {
         return apiError("Plant not found", 404, "PLANT_NOT_FOUND")
       }
 
-      return NextResponse.json({ plant: fullPlant, isOwner })
+      return privateResponse({ plant: fullPlant, isOwner: true })
     }
 
     const payload = await requireSession(req)
@@ -85,15 +76,14 @@ export async function GET(req: Request) {
       orderBy: { createdAt: "desc" },
     })
 
-    return NextResponse.json(plants)
+    return privateResponse(plants)
   } catch (error) {
     if (isAuthError(error)) {
       return apiError(error.message, error.status, "UNAUTHORIZED")
     }
 
-    console.error("PLANTS_FETCH_ERROR", error)
     return apiError(
-      getErrorMessage(error, "Failed to fetch plants"),
+      "Failed to fetch plants",
       500,
       "PLANTS_FETCH_FAILED"
     )
@@ -107,22 +97,9 @@ export async function GET(req: Request) {
 export async function PATCH(req: Request) {
   try {
     const payload = await requireSession(req)
-    const body    = await req.json()
-    const { plantId, stage } = body
-
-    if (!plantId || !stage) {
-      return apiError("plantId and stage are required", 400, "INVALID_STAGE_UPDATE")
-    }
-
-    if (!VALID_STAGES.includes(stage)) {
-      return apiError(
-        `stage must be one of: ${VALID_STAGES.join(", ")}`,
-        400,
-        "INVALID_STAGE_UPDATE"
-      )
-    }
-
-    const nextStage = stage as (typeof VALID_STAGES)[number]
+    const parsed = updatePlantStageSchema.safeParse(await req.json())
+    if (!parsed.success) return apiError("Invalid plant or stage", 400, "INVALID_STAGE_UPDATE")
+    const { plantId, stage: nextStage } = parsed.data
 
     const plant = await prisma.plant.findUnique({ where: { id: plantId } })
     if (!plant) {
@@ -163,13 +140,14 @@ export async function PATCH(req: Request) {
         })
       }
 
-      return tx.plant.findUnique({
-        where:   { id: plantId },
-        include: {
-          product:    true,
-          growthLogs: { orderBy: { createdAt: "desc" } },
-        },
+      const current = await tx.plant.findUnique({
+        where: { id: plantId, userId: payload.userId }, include: { product: true },
       })
+      if (!current) return null
+      const growthLogs = await tx.growthLog.findMany({
+        where: { plantId, userId: payload.userId }, orderBy: { createdAt: "desc" },
+      })
+      return { ...current, growthLogs }
     })
 
     if (!updated) {
@@ -186,9 +164,9 @@ export async function PATCH(req: Request) {
       return apiError(error.message, error.status, "UNAUTHORIZED")
     }
 
-    console.error("PLANT_STAGE_UPDATE_ERROR", error)
+    if (error instanceof SyntaxError) return apiError("Invalid request", 400)
     return apiError(
-      getErrorMessage(error, "Failed to update stage"),
+      "Failed to update stage",
       500,
       "PLANT_STAGE_UPDATE_FAILED"
     )

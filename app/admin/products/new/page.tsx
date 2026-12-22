@@ -11,7 +11,7 @@ const emptyProduct = {
   stock: 0,
   activity: "",
   seedType: "",
-  availabilityStatus: "IN_STOCK",
+  availabilityStatus: "COMING_SOON",
   images: [],
 }
 

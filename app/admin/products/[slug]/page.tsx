@@ -1,3 +1,5 @@
+import { WAITLIST_ONLY } from "@/lib/commerce"
+import { Variants } from "@/components/admin/Variants"
 import { requireAdminPage } from "@/server/auth/admin"
 import { notFound } from "next/navigation"
 import { prisma } from "@/server/db/prisma"
@@ -14,6 +16,7 @@ export default async function AdminProductEditPage({ params }: Params) {
   const product = await prisma.product.findUnique({
     where: { slug },
     include: {
+      variants: !WAITLIST_ONLY,
       images: { orderBy: { order: "asc" } },
     },
   })
@@ -23,8 +26,11 @@ export default async function AdminProductEditPage({ params }: Params) {
   }
 
   return (
+    <>
     <Card variant="elevated">
       <ProductEditForm product={product} />
     </Card>
+    {!WAITLIST_ONLY && <Variants productId={product.id} variants={product.variants} />}
+    </>
   )
 }

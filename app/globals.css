@@ -83,3 +83,34 @@ body {
 .origin-right {
   transform-origin: right;
 }
+
+:focus-visible {
+  outline: 2px solid #6ee7b7;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.shop-page { margin: auto; padding: 3rem 1.25rem 7rem; display: grid; gap: 1.5rem; overflow-wrap: anywhere; }
+.shop-page h1 { font-size: clamp(2rem, 5vw, 3rem); font-weight: 700; letter-spacing: -.035em; }
+.shop-panel { min-width: 0; border: 1px solid #ffffff20; border-radius: 1.4rem; padding: clamp(1rem, 3vw, 1.75rem); background: #ffffff07; overflow-wrap: anywhere; }
+.shop-button { display: inline-flex; justify-content: center; align-items: center; border: 1px solid #ffffff38; border-radius: .8rem; padding: .65rem 1rem; cursor: pointer; font-size: .9rem; font-weight: 600; }
+.shop-button:hover, .shop-button[aria-pressed=true] { border-color: #6ee7b7; color: #6ee7b7; }
+.shop-button.primary { color: #052e24; background: #6ee7b7; }
+.shop-button:disabled { cursor: default; opacity: .45; }
+.shop-panel input, .shop-panel textarea { width: 100%; min-width: 0; display: block; background: #0004; border: 1px solid #ffffff30; border-radius: .7rem; padding: .75rem; margin-top: .35rem; font-size: 1rem; }
+.shop-panel [role=alert] { color: #fde68a; }
+
+@media print {
+  body:has(.print-tin) * { visibility: hidden; }
+  body .print-tin, body .print-tin * { visibility: visible; }
+  body .print-tin { position: fixed; top: 0; left: 0; width: 62mm; color: black; background: white; }
+  body:has(.print-tin) { height: 65mm; overflow: hidden; }
+}

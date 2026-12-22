@@ -43,6 +43,7 @@ describe("PATCH /api/plant", () => {
     transaction.mockReset()
     transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => {
       return cb({
+        growthLog: { findMany: vi.fn().mockResolvedValue([]) },
         plant: {
           updateMany,
           findUnique,

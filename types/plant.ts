@@ -44,16 +44,9 @@ export interface Plant {
 }
 
 export interface PublicPlantScan {
-  id:        string
-  seedType:  string
-  stage:     PlantStage
-  createdAt: string
-  product: {
-    id:       string
-    name:     string
-    slug:     string
-    seedType: string
-  } | null
+  seedType: string
+  stage: PlantStage
+  product: { name: string } | null
 }
 
 export interface PlantSummary {
@@ -65,9 +58,7 @@ export interface PlantSummary {
 }
 
 export interface RegisterPlantInput {
-  qrCode:     string
-  seedType:   string
-  productId?: string
+  qrCode: string
 }
 
 export interface AddGrowthLogInput {
@@ -82,68 +73,6 @@ export interface SetReminderInput {
 }
 
 export type QRScanResponse =
-  | {
-      plant:   Plant
-      isOwner: true
-    }
-  | {
-      plant:   PublicPlantScan
-      isOwner: false
-    }
-
-// Stage metadata for UI
-export interface StageConfig {
-  label:  string
-  emoji:  string
-  color:  string
-  glow:   string
-  xp:     number
-  maxXp:  number
-  quest:  string
-}
-
-export const STAGE_ORDER: PlantStage[] = [
-  "SEEDED",
-  "SPROUT",
-  "GROWING",
-  "MATURE",
-]
-
-export const STAGE_CONFIG: Record<PlantStage, StageConfig> = {
-  SEEDED: {
-    label: "Seeded",
-    emoji: "🌱",
-    color: "text-amber-400",
-    glow:  "#f59e0b",
-    xp:    100,
-    maxXp: 250,
-    quest: "Keep soil moist for 5 days to unlock SPROUT stage",
-  },
-  SPROUT: {
-    label: "Sprouting",
-    emoji: "🌿",
-    color: "text-lime-400",
-    glow:  "#a3e635",
-    xp:    250,
-    maxXp: 600,
-    quest: "Move to sunlight and thin to one seedling to continue growing",
-  },
-  GROWING: {
-    label: "Growing",
-    emoji: "🪴",
-    color: "text-green-400",
-    glow:  "#4ade80",
-    xp:    600,
-    maxXp: 1000,
-    quest: "Water deeply every 2 days — full sun unlocks MATURE stage",
-  },
-  MATURE: {
-    label: "Mature",
-    emoji: "🌳",
-    color: "text-emerald-400",
-    glow:  "#34d399",
-    xp:    1000,
-    maxXp: 1000,
-    quest: "Your plant has reached full potential. You're an eco champion!",
-  },
-}
+  | { plant: Plant, isOwner: true }
+  | { plant: PublicPlantScan, isOwner: false, tin?: never }
+  | { plant: null, isOwner: false, tin: { seedType: string, product: { name: string } } }

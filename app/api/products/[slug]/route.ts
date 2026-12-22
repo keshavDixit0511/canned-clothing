@@ -1,3 +1,5 @@
+import { publishedProducts, previewProduct } from "@/server/catalogue"
+import { publicProduct, WAITLIST_ONLY } from "@/lib/commerce"
 // app/api/products/[slug]/route.ts
 
 import { NextResponse } from "next/server"
@@ -12,13 +14,11 @@ type Params = { params: Promise<{ slug: string }> }
 export async function GET(_req: Request, { params }: Params) {
   try {
     const { slug } = await params
-    const product = await prisma.product.findUnique({
-      where: { slug }, // ← slug, not id
+    const product = await prisma.product.findFirst({
+      where: { AND: [{ slug }, publishedProducts()] },
       include: {
+        variants: !WAITLIST_ONLY,
         images: { orderBy: { order: "asc" } },
-        plants: {
-          select: { id: true, stage: true, createdAt: true },
-        },
       },
     })
 
@@ -26,9 +26,8 @@ export async function GET(_req: Request, { params }: Params) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 })
     }
 
-    return NextResponse.json(product)
-  } catch (error) {
-    console.error("PRODUCT_FETCH_ERROR", error)
+    return NextResponse.json(previewProduct(publicProduct(product)))
+  } catch {
     return NextResponse.json(
       { error: "Failed to fetch product" },
       { status: 500 }
@@ -45,15 +44,11 @@ export async function PATCH(req: Request, { params }: Params) {
     await requireAdminSession(req)
 
     const { slug } = await params
-    const body = await req.json()
-    if (!body || Object.keys(body).length === 0) {
-      return NextResponse.json(
-        { error: "At least one field must be provided" },
-        { status: 400 }
-      )
+    const parsed = updateProductSchema.safeParse(await req.json().catch(() => null))
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 })
     }
-    const data = updateProductSchema.parse(body)
-    const { images, ...rest } = data
+    const { images, ...rest } = parsed.data
 
     const product = await prisma.product.update({
       where: { slug },
@@ -82,7 +77,9 @@ export async function PATCH(req: Request, { params }: Params) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
 
-    console.error("PRODUCT_UPDATE_ERROR", error)
+    if (error instanceof Object && "code" in error && error.code === "P2002") {
+      return NextResponse.json({ error: "Slug already exists" }, { status: 409 })
+    }
     return NextResponse.json(
       { error: "Failed to update product" },
       { status: 500 }
@@ -99,14 +96,22 @@ export async function DELETE(_req: Request, { params }: Params) {
     await requireAdminSession(_req)
 
     const { slug } = await params
-    await prisma.product.delete({ where: { slug } })
+    // Never cascade a catalogue deletion into a customer's interest history.
+    const deleted = await prisma.product.deleteMany({
+      where: { slug, interestLeads: { none: {} } },
+    })
+    if (!deleted.count) {
+      return NextResponse.json({ error: "Product missing or protected by waitlist entries." }, { status: 409 })
+    }
     return NextResponse.json({ message: "Product deleted" })
   } catch (error) {
     if (isAuthError(error)) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
 
-    console.error("PRODUCT_DELETE_ERROR", error)
+    if (error instanceof Object && "code" in error && error.code === "P2003") {
+      return NextResponse.json({ error: "Product is linked to inventory, issued tins or customer records." }, { status: 409 })
+    }
     return NextResponse.json(
       { error: "Failed to delete product" },
       { status: 500 }

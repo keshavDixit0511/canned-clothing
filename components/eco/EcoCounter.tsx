@@ -139,7 +139,7 @@ export function EcoCounter({ className }: EcoCounterProps) {
 
   const cards: StatCardProps[] = [
     {
-      label: "Trees Planted",
+      label: "Registered tins",
       value: data?.treesPlanted ?? 0,
       suffix: "trees",
       glowColor: "bg-emerald-500",
@@ -153,7 +153,7 @@ export function EcoCounter({ className }: EcoCounterProps) {
       ),
     },
     {
-      label: "Orders Placed",
+      label: "Shipped or delivered",
       value: data?.orders ?? 0,
       suffix: "orders",
       glowColor: "bg-sky-500",

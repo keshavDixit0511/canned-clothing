@@ -2,6 +2,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import type { PublicPlantScan, QRScanResponse } from "@/types/plant"
 import { PLANT_STAGES } from "@/lib/constants"
 import { getErrorMessage } from "@/lib/error-message"
 import { parseApiResponse } from "@/lib/api-client"
@@ -39,8 +40,6 @@ export interface Plant {
 
 export interface RegisterPlantPayload {
   qrCode: string
-  seedType:  string
-  productId?: string
 }
 
 export interface AddGrowthLogPayload {
@@ -94,13 +93,13 @@ export function usePlants() {
 
   // ── Fetch single plant by QR code ─────────────────────────────────────────
   const getPlantByQR = useCallback(
-    async (qrCode: string): Promise<{ plant: Plant | null; isOwner: boolean; error?: string }> => {
+    async (qrCode: string): Promise<{ plant: PublicPlantScan | Plant | null; isOwner: boolean; error?: string }> => {
       try {
       const res = await fetch(`/api/plant?qrCode=${encodeURIComponent(qrCode)}`, {
           credentials: "include",
         })
         if (res.status === 404) return { plant: null, isOwner: false, error: "Plant not found" }
-        const parsed = await parseApiResponse<{ plant: Plant; isOwner: boolean }>(res)
+        const parsed = await parseApiResponse<QRScanResponse>(res)
         if (!parsed.ok) throw new Error(parsed.error)
         const data = parsed.data
         return { plant: data.plant, isOwner: data.isOwner }

@@ -1,6 +1,6 @@
 # ESTHETIQUE website launch checklist
 
-> **Authentication follow-up, 17 December 2026** — The audit below records the original state at commit `32987cf`. The full production build, lint and 56 automated tests now pass. Use the [account setup guide](./AUTH-SETUP.md) for current setup and the original audit for the wider release plan.
+> **Authentication follow-up, 17 December 2026** — The audit below records the original state at commit `32987cf`. The Phase 1 build, lint and 56 automated tests passed. The original audit is historical. See [release progress](#6-security-and-release-preparation) for the latest checks. Use the [account setup guide](./AUTH-SETUP.md) for current setup and the original audit for the wider release plan.
 
 ### Phase 1 account checks
 
@@ -55,42 +55,81 @@ No live hosting configuration, real authentication, database persistence, paymen
 
 **Staging passes when** a clean install, migration and full build succeed, anonymous visitors can open the storefront, an admin can sign in and an ordinary customer cannot access admin data.
 
-## 2. Before collecting public interest
+## 2. Public product waitlist
 
-- [ ] **Enforce a waitlist-only release.** Set products to `COMING_SOON`, show the correct label instead of “Sold Out” on the detail page, remove purchase links and block cart, order and payment writes on the server. The current cart and order APIs check stock without consistently enforcing availability.
-- [ ] **Test a lead end to end.** Submit the product interest form from a phone, confirm it persists exactly once, then find it in `/admin/leads`, change status and save notes. Add duplicate handling, spam protection, rate limits, a clear contact purpose and a retention process for email and phone data. Archive products with leads because the schema currently cascades deletion.
-- [ ] **Fix both newsletter forms.** `components/home/NewsletterSection.tsx:18` and `components/layout/Footer.tsx:57` simulate success with timers. Save real subscriptions with feedback and an unsubscribe process, or hide these forms. The product-interest form is a separate implementation.
-- [ ] **Publish real catalogue content.** Use approved photographs, prices, descriptions, fit and fabric details. Align DK and ESTHETIQUE names. Remove placeholder products and mock leaderboard entries on empty/error responses. Verify testimonials, fabric claims and environmental claims before publishing.
-- [ ] **Publish visitor information.** The footer's `/privacy` and `/terms` have no routes. Add working contact details and real social links. Make policies reachable on mobile too, where the desktop footer is hidden. Add shipping, cancellation, return, refund and exchange terms before sales.
-- [ ] **Handle catalogue failures.** The listing treats failed requests as empty stock and the detail page can render blank. Add visible retry states, a useful missing-product page and pagination when the catalogue exceeds the API default of 20 items. Use consistent validation for product creation and edits.
-- [ ] **Verify media and privacy.** Production uploads need `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET_NAME` and optionally `S3_ENDPOINT`. Test the real storage policy and image host. Restrict product uploads to admins, validate actual file contents and separate private growth photos from the public-read path in `services/storage/s3.ts`.
-- [ ] **Finish search and sharing basics.** Replace the inherited homepage canonical on product URLs, add page titles, descriptions, a sitemap and appropriate indexing rules. Supply or remove the missing `og-image.jpg`, `apple-touch-icon.png` and `manifest.json` referenced by `app/layout.tsx`.
-- [ ] **Run device and release checks.** Check touch navigation, form labels, keyboard focus, contrast, reduced motion, WebGL fallback, mobile loading and scrolling on real devices. Test the 3D scene on a slower phone. Verify HTTPS, error alerts, backups, restoration and rollback. Keep personal data out of logs.
+The waitlist is implemented locally. See the [operator guide](./README.md#product-waitlist) for configuration, follow-up and removal. No shared catalogue or lead migration is needed for these changes.
 
-**Waitlist passes when** a visitor can browse, read the privacy information and submit interest on desktop and mobile, an admin can follow up, and purchasing is disabled even through the API.
+- [x] Show products as coming soon without changing stored stock. Redirect cart and checkout. Reject all cart, order and payment mutations.
+- [x] Collect product-specific consent. Normalize email and phone input, limit repeat attempts and protect existing contact details and notes on resubmission.
+- [x] Test the visitor flow in desktop and phone-sized Edge windows against a disposable database. Submit twice and confirm one entry. Exercise admin access checks, status changes, notes and removal at the API layer.
+- [x] Hide simulated newsletters, placeholder products, mock leaderboard entries and unverified testimonials on the homepage.
+- [x] Add missing-product and retry states, pagination, shared product validation, page metadata, sitemap, robots file and mobile privacy and terms links.
+- [x] Restrict public uploads to administrators. Validate JPG, PNG and WebP data and re-encode before storage. The public endpoint is for product photos only.
+- [ ] Approve the launch products, descriptions, seed types, fabric claims, sizes, prices and photography. The existing catalogue is demo content. Add real photos and set the public product list.
+- [ ] Configure the support address, review consent and visitor policies, choose a retention schedule and verify a removal request. Social links are optional and stay hidden until provided.
+- [ ] Check the full admin workflow in a signed-in staging browser. Confirm the authorized operator can view a submission and save a status and notes.
+- [ ] Verify production image delivery, host restrictions and storage permissions. Keep private growth photos off the public product upload path.
+- [ ] Verify the reverse proxy overwrites incoming forwarding headers. Add a shared rate limit at the edge for multi-instance hosting. The current in-memory limit applies separately to each server process.
+- [ ] Check touch, keyboard navigation, contrast, reduced motion and WebGL fallback on physical phones. Confirm HTTPS, monitoring, backups, restoration and rollback on the chosen host.
+
+**Waitlist launch criteria** include a working contact channel, approved product information, admin follow-up and disabled purchasing through both the website and API.
 
 ## 3. Before the first paid order
 
-- [ ] **Capture the garment being sold.** The current product, cart and order item models have no size or variant. Add a size chart, SKU, size and colour as applicable, per-variant stock and the selected variant on the order. For a genuinely one-size launch, clearly publish the measurements.
-- [ ] **Fix Buy Now.** `app/(shop)/products/[slug]/page.tsx` links straight to checkout without adding the selected item or quantity. Test with an empty cart and another product already in the cart.
-- [ ] **Persist cart edits.** The header loads the server cart, but `CartItem.tsx` and `CartDrawer.tsx` change only Zustand. The drawer also discards its refresh response. Use the server-backed mutations in `hooks/useCart.ts`. Confirm quantity changes and removals survive refresh and match checkout.
-- [ ] **Calculate one final total on the server.** The cart and checkout add 18% while `app/api/orders/route.ts` saves only merchandise and `app/api/payment/route.ts` charges that amount. A ₹1,000 basket displays ₹1,180 and requests ₹1,000. Confirm the actual tax and shipping policy, use integer paise or decimal money, and persist a breakdown for checkout, receipts and refunds.
-- [ ] **Make stock changes safe.** Validate cumulative cart quantities, availability and stock per variant. Use a conditional stock update inside the order transaction and prevent duplicate submissions. Test two customers ordering the last unit at the same time.
-- [ ] **Recover unpaid orders.** Order creation decrements stock and empties the cart before payment starts. Add reservation expiry, release stock exactly once on failure or expiry and allow customers to resume a pending payment. Handle a closed payment window, failed script load and lost network connection.
-- [ ] **Correct Razorpay verification.** Store provider order and payment IDs separately. Verify against the stored provider order ID, match amount and currency, confirm capture, and prevent repeated callbacks from changing a fulfilled or cancelled order. Add signed webhook handling and reconciliation for customers who close the tab. Follow [Razorpay's integration steps](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/).
-- [ ] **Configure and exercise test mode.** The active route expects `RAZORPAY_KEY` and `RAZORPAY_SECRET`. The separate helper uses different names. Standardize them and configure a separate webhook secret. Verify success, decline, dismissal, delayed confirmation, duplicate events, retry and refund before enabling live keys.
-- [ ] **Give staff a fulfilment process.** Admin currently covers products and leads. Provide a paid-order queue or a tested external workflow for pack, dispatch, tracking, delivery, cancellation, exchange, refund and restock. Validate shipping destinations, phone, postcode and all address lines. Shiprocket code exists separately from active order routes.
-- [ ] **Send order communications.** Connect confirmations, receipts, dispatch updates and refund notices to a verified sender or a documented manual workflow. Ensure customers have an order reference and support channel. The SendGrid helper is not called by checkout.
-- [ ] **Automate checkout regression tests.** Cover cart edits, order totals, stale prices, competing buyers, user isolation, payment recovery and fulfilment against a disposable database and payment test mode. Rehearse an order through to a refund and reconcile the gateway, inventory and order records.
+The default build remains waitlist-only. The new checkout is restricted to a separate Razorpay test store. See the [test store and fulfilment guide](./CHECKOUT-TESTING.md). The original effort estimates above predate this work.
+
+- [x] Store SKU, size, colour, measurements and inventory per variant. Snapshot purchased items, quantity and price on orders.
+- [x] Persist customer-scoped cart edits with revision checks. Buy Now uses a separate selection and preserves the cart.
+- [x] Reprice on the server in integer paise. Test pricing adds 18% with free delivery. Reject stale quotes, duplicate reservations and insufficient stock.
+- [x] Reserve inventory for 15 minutes. Reopen unpaid orders, release failed or expired reservations once and hold late captures for review.
+- [x] Verify callbacks and signed webhooks, reconcile against the gateway and guard against duplicate fulfilment. Automated tests use simulated gateway responses.
+- [x] Add a protected queue for packing, dispatch, tracking, delivery, refund review and inspected returns. Document manual customer notices and exchanges.
+- [x] Run disposable database tests including legacy order history, direct checkout, edits, totals, isolated users, last-unit contention, payment retry, failure, refund and delivery.
+- [ ] Confirm real garment measurements, pricing, tax, carrier serviceability, delivery charges, return policy, support address and customer notices.
+- [ ] Rehearse migration and simultaneous last-unit purchases on a disposable multi-connection PostgreSQL instance. The in-memory tests queue both requests through one database connection. Resolve the shared database's migration drift before proposing any changes there.
+- [ ] Use a separate Clerk development and Razorpay test setup to exercise authenticated browser checkout, decline, dismissal, delayed capture, duplicate events, connectivity loss, expiry, refund and exchange. Verify actual webhook delivery and scheduler monitoring.
+- [ ] Rehearse dispatch, delivery and a physical return with staff. Record stock, payment and receipt reconciliation.
+- [ ] Plan and review live-mode code, credential rotation, production webhook and hosting configuration separately. This checkout explicitly rejects live keys.
 
 **Paid launch passes when** the product, size, quantity and total match across the cart, gateway, order record, receipt and dispatch process, and a failed or repeated payment never loses inventory or creates duplicate fulfilment.
 
 ## 4. Before advertising the plant and QR experience
 
-- [ ] **Resolve public scanning.** Middleware protects both `/scan` and `/api/plant`, while the page, route and tests expect a limited public QR view. Permit the intended read only, keep owner data private and require sign-in for claims and edits. Test from a printed code on a signed-out phone.
-- [ ] **Track issued tins.** The registration route checks format and uniqueness but has no issued-code registry. Link codes to actual tins, products and seed types, allow one claim per code and prepare a support process for damaged or already claimed codes.
-- [ ] **Deliver reminders.** The API saves times and the UI promises a notification. Add a scheduled sender with timezone handling, cancellation, retries and delivery tracking, or describe reminders as in-app only.
-- [ ] **Make rewards consistent.** The homepage advertises 50 points for sprouting and 200 for maturity. `lib/plant-progress.ts` awards 10 and 50. Use one set of rules for display and calculation, and guard against duplicate reward events.
-- [ ] **Correct the impact counters.** The homepage calls a signed-in personal endpoint and labels all orders as shipped. The dashboard hardcodes community totals and applies a fixed CO₂ multiplier. Use verified aggregates, separate personal and community figures, and explain or remove unsupported estimates.
+See the [tin garden guide](./TIN-GARDEN.md) for setup and support. The registry is enabled in the disposable preview only.
 
-**Plant launch passes when** a real tin can be scanned and claimed once, private logs stay private, a reminder actually arrives, and displayed points and impact agree with stored events.
+- [x] Limit signed-out scanning to the product, seed and public stage. Require an owner session for journals, reminders and updates.
+- [x] Issue, print, replace or revoke labels by serial. Bind the product and seed at issue time and allow one claim per active code.
+- [x] Display in-app watering reminders in local time. Support cancellation and dismissal. Show due reminders in the garden and dashboard.
+- [x] Use shared point rules and transaction guards for claims, daily duplicate entries and stage updates. Remove unsupported XP and CO₂ values and sample rankings.
+- [x] Separate personal and community counts. Exclude disabled or unlinked accounts from community reporting and filter shipments by status.
+- [x] Decode a generated QR image and check phone-width and desktop previews, login return path, invalid labels and claimed labels. Verify the owner reminder UI with simulated data.
+- [ ] Review migration history and rehearse concurrent claims on a disposable multi-connection PostgreSQL database. Configure the intended HTTPS origin, support address, access-log redaction and authorized staff.
+- [ ] Test an actual printed label from a signed-out physical phone through Clerk login, claim, a second account, an in-app reminder and staff support before printing a batch.
+
+**Plant launch passes when** a real tin can be scanned and claimed once, private logs stay private, an in-app reminder appears when due, and displayed points and impact agree with stored events.
+
+## 5. Storefront, mobile UX and accessibility
+
+The public store remains in waitlist mode. Run the [browser checks](./README.md#phase-5-storefront-checks) against a production build with the isolated test catalogue.
+
+- [x] Update navigation, homepage, collection, product gallery and waitlist. Show a labelled tin illustration when product photography is unavailable.
+- [x] Add keyboard skip navigation, visible focus, accessible search and filters, touch-friendly controls, field errors and confirmation focus. Respect reduced motion and fall back to a still illustration without WebGL.
+- [x] Check the home, collection and product pages in Edge at 320, 390, 768 and 1366 CSS pixels. Run automated axe checks on those pages, form errors and confirmation, privacy and terms.
+- [x] Verify filtering, sorting, recovery from a failed submission and one record for repeat submissions using disposable PostgreSQL. The production build, lint and 79 unit and integration tests passed locally.
+- [ ] Test on physical iOS and Android phones with the keyboard open and in landscape. Check VoiceOver and TalkBack navigation, focus, radio choices, consent, errors and success announcements.
+- [ ] Review the final imagery, copy, prices and support details. Recheck image loading and page speed on the deployment host. Keep the production release checks above open until verified.
+
+## 6. Security and release preparation
+
+- [x] Update dependencies and lockfile, remove unused packages, pin Node and Bun, check the release with Bun audit and add a read-only GitHub verification workflow.
+- [x] Gate hosted configuration at build and startup. Add HTTP headers, specific image hosts, a shared PostgreSQL waitlist limit and a schema readiness endpoint.
+- [x] Restrict destructive seeding to explicitly opted-in local demo databases. Test all eight migrations and confirm zero schema difference on fresh PostgreSQL 17.
+- [x] Rehearse restoration of an isolated legacy snapshot. Exercise multi-connection order, QR and rate-limit checks.
+- [ ] Reconcile shared database history on a separate restored copy with owner approval. Coordinate credential rotation. Configure hosting, production identity, ingress, alerts and backups before a public launch.
+
+## 7. Local release candidate
+
+- [x] Keep public checkout off. Require a product allowlist for the production build. Keep demo data and credentials out of the release environment.
+- [x] Verify a fresh install from the staged tree, lint, TypeScript, the production build, 92 automated tests and browser checks at four widths. The CI browser checks use synthetic keys and block external requests.
+- [x] Document local checks, deployment gates, monitoring and rollback in the [release guide](./RELEASE.md).
+- [ ] Complete real device, provider and operator tests with approved catalogue and support details. Public deployment, DNS and production migrations are outside the authorized local release.

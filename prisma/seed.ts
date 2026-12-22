@@ -11,6 +11,13 @@ import {
 import { PrismaPg } from "@prisma/adapter-pg"
 
 
+const target = new URL(process.env.DATABASE_URL ?? "")
+if (process.env.ALLOW_DEMO_RESET !== "yes" || process.env.NODE_ENV === "production" ||
+    !["127.0.0.1", "localhost", "[::1]"].includes(target.hostname) ||
+    target.search || !/^\/demo_[a-z0-9_]+$/.test(target.pathname)) {
+  throw new Error("Demo reset disabled. Only explicitly opted-in local demo_* databases can be reset.")
+}
+
 const adapter = new PrismaPg({
   connectionString: process.env.DATABASE_URL,
 })
@@ -140,6 +147,8 @@ async function resetDatabase() {
   await prisma.order.deleteMany()
   await prisma.cartItem.deleteMany()
   await prisma.cart.deleteMany()
+  await prisma.issuedTin.deleteMany()
+  await prisma.productVariant.deleteMany()
   await prisma.growthLog.deleteMany()
   await prisma.reminder.deleteMany()
   await prisma.plant.deleteMany()

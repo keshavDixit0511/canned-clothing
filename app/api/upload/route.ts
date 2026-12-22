@@ -1,7 +1,8 @@
 // app/api/upload/route.ts
 
+import sharp from "sharp"
 import { NextResponse } from "next/server"
-import { requireSession, isAuthError } from "@/lib/auth"
+import { requireAdminSession, isAuthError } from "@/lib/auth"
 import { uploadFile } from "@/services/storage/s3"
 import { saveLocalUpload } from "@/services/storage/local"
 
@@ -15,43 +16,27 @@ function isPermanentRedirect(error: unknown) {
 
 export async function POST(req: Request) {
   try {
-    // ── Auth check ────────────────────────────────────────────────────────────
-    // Uploads are authenticated because growth logs and product media should
-    // never accept anonymous writes from the browser.
-    await requireSession(req)
-
-    // ── File validation ───────────────────────────────────────────────────────
-    const formData = await req.formData()
-    const file = formData.get("file") as File | null
-
-    if (!file) {
-      return NextResponse.json({ error: "No file uploaded" }, { status: 400 })
+    // Only catalogue images may go through this public storage path.
+    await requireAdminSession(req)
+    const file = (await req.formData()).get("file")
+    if (!(file instanceof File) || !file.size || file.size > 5 * 1024 * 1024) {
+      return NextResponse.json({ error: "Choose an image up to 5 MB." }, { status: 400 })
     }
 
-    // Only allow images
-    if (!file.type.startsWith("image/")) {
-      return NextResponse.json(
-        { error: "Only image files are allowed" },
-        { status: 400 }
-      )
+    let buffer: Buffer
+    try {
+      const image = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 24000000 })
+      const { format, pages } = await image.metadata()
+      if (!format || !["jpeg", "png", "webp"].includes(format) || file.type !== "image/" + format || (pages ?? 1) > 1) {
+        throw new Error("Unsupported image")
+      }
+      // Decode completely, normalize orientation and discard metadata and original filenames.
+      buffer = await image.rotate().resize(2400, 2400, { fit: "inside", withoutEnlargement: true }).webp({ quality: 88 }).toBuffer()
+    } catch {
+      return NextResponse.json({ error: "Choose a valid JPG, PNG or WebP image up to 24 megapixels." }, { status: 400 })
     }
 
-    // Max 5MB
-    if (file.size > 5 * 1024 * 1024) {
-      return NextResponse.json(
-        { error: "File size must be under 5MB" },
-        { status: 400 }
-      )
-    }
-
-    // ── Upload ────────────────────────────────────────────────────────────────
-    const buffer = Buffer.from(await file.arrayBuffer())
-
-    const uploadInput = {
-      buffer,
-      filename: file.name,
-      type: file.type,
-    }
+    const uploadInput = { buffer, filename: "product.webp", type: "image/webp", folder: "products" }
 
     const shouldUseLocalUpload =
       process.env.UPLOAD_STORAGE === "local" ||
@@ -86,7 +71,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
 
-    console.error("UPLOAD_ERROR", error)
     return NextResponse.json({ error: "Upload failed" }, { status: 500 })
   }
 }

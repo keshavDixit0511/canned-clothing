@@ -40,10 +40,11 @@ describe("GET /api/products", () => {
         activity: { equals: "daily", mode: "insensitive" },
         seedType: { equals: "Basil", mode: "insensitive" },
       },
-      orderBy: { name: "asc" },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
       skip: 5,
-      take: 5,
+      take: 6,
       include: {
+        variants: false,
         images: { orderBy: { order: "asc" } },
       },
     })

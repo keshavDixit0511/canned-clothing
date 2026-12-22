@@ -30,7 +30,7 @@ export interface UploadResult {
 function getS3Config() {
   const accessKeyId     = process.env.AWS_ACCESS_KEY_ID
   const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY
-  const region          = process.env.AWS_REGION          ?? "ap-south-1"
+  const region          = process.env.AWS_REGION          || "ap-south-1"
   const bucket          = process.env.S3_BUCKET_NAME
   const endpoint        = process.env.S3_ENDPOINT  // For R2/custom
 

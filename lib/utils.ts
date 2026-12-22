@@ -237,14 +237,6 @@ export function isValidPincode(pincode: string): boolean {
 // ─── Eco / Domain Specific ────────────────────────────────────────────────────
 
 /**
- * Calculates estimated CO2 offset in kg based on plant count.
- * Average value: ~21 kg CO2/year per small plant.
- */
-export function calcCO2Saved(plantCount: number, kgPerPlant = 21): number {
-  return parseFloat((plantCount * kgPerPlant).toFixed(1))
-}
-
-/**
  * Maps a PlantStage enum value to a display label.
  */
 export function formatPlantStage(

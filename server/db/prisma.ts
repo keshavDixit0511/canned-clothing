@@ -1,30 +1,19 @@
-import { PrismaClient } from '@prisma/client';
-import { PrismaPg } from '@prisma/adapter-pg'; // NEW: The bridge between Prisma and Postgres
-
-// 2. Initialize the Adapter
-// This tells Prisma to create its Postgres adapter from connection config
-// directly, which avoids the local pg type-version mismatch during builds.
-const adapter = new PrismaPg({
-  connectionString: process.env.DATABASE_URL,
-});
+import { PrismaClient } from "@prisma/client"
+import { PrismaPg } from "@prisma/adapter-pg"
 
 declare global {
-  var prisma: PrismaClient | undefined;
+  var prisma: PrismaClient | undefined
 }
 
-// 3. Instantiate PrismaClient with the Adapter
-// We MUST pass the 'adapter' property here, or Prisma 7 will throw the 
-// [PrismaClientConstructorValidationError] you saw earlier.
-export const prisma =
-  global.prisma ||
-  new PrismaClient({
-    adapter, // <--- THIS IS THE KEY FIX FOR PRISMA 7
-    log:
-      process.env.NODE_ENV === "development"
-        ? ["query", "error", "warn"]
-        : ["error"],
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  global.prisma = prisma;
+// Share a pool across route bundles and hot reloads. A local PGlite server
+// accepts a single connection, while hosted deployments can size their pool.
+function createClient() {
+  const max = Number(process.env.DATABASE_POOL_SIZE)
+  const adapter = new PrismaPg({
+    connectionString: process.env.DATABASE_URL,
+    max: Number.isSafeInteger(max) && max > 0 ? max : 10,
+  })
+  return new PrismaClient({ adapter })
 }
+
+export const prisma = globalThis.prisma ??= createClient()

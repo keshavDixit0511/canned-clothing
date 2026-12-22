@@ -2,7 +2,6 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef } from "react"
-import { CO2_KG_PER_PLANT } from "@/lib/constants"
 import { getErrorMessage } from "@/lib/error-message"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -12,7 +11,6 @@ export interface EcoStats {
   orders:       number
   ecoScore:     number
   // Derived
-  co2Saved:     number
   tinsPlanted:  number
 }
 
@@ -59,7 +57,6 @@ export function useEcoStats(options?: {
         orders:       raw.orders       ?? 0,
         ecoScore:     raw.ecoScore     ?? 0,
         // Derived values
-        co2Saved:     (raw.treesPlanted ?? 0) * CO2_KG_PER_PLANT,
         tinsPlanted:  raw.treesPlanted  ?? 0,
       }
 
@@ -95,7 +92,6 @@ export function useEcoStats(options?: {
     treesPlanted:  state.data?.treesPlanted ?? 0,
     orders:        state.data?.orders       ?? 0,
     ecoScore:      state.data?.ecoScore     ?? 0,
-    co2Saved:      state.data?.co2Saved     ?? 0,
     tinsPlanted:   state.data?.tinsPlanted  ?? 0,
     refetch:       () => fetchStats(true),
   }

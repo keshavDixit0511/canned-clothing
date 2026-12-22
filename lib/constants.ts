@@ -3,7 +3,13 @@
 export const APP_NAME    = "ESTHETIQUE"
 export const APP_TAGLINE = "Where style meets purpose."
 export const APP_SEO_DESCRIPTION =
-  "ESTHETIQUE is an eco-friendly clothing brand where style meets purpose, blending sustainable fashion, plant-based impact, and modern everyday wear."
+  "Explore the ESTHETIQUE collection and join a waitlist for launch updates."
+export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim()
+export const SOCIAL_LINKS = [
+  { name: "Instagram", url: process.env.NEXT_PUBLIC_INSTAGRAM_URL },
+  { name: "YouTube", url: process.env.NEXT_PUBLIC_YOUTUBE_URL },
+].filter((item): item is { name: string, url: string } => Boolean(item.url?.startsWith("https://")))
+
 export const APP_URL     = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"
 
 export const ROUTES = {
@@ -74,20 +80,6 @@ export const PLANT_STAGE_EMOJI: Record<string, string> = {
   MATURE:  "🌳",
 }
 
-/** Points awarded per stage progression */
-export const PLANT_STAGE_POINTS: Record<string, number> = {
-  SEEDED:  5,
-  SPROUT:  10,
-  GROWING: 20,
-  MATURE:  50,
-}
-
-/** Estimated kg of CO2 offset per mature plant per year */
-export const CO2_KG_PER_PLANT = 21
-
-/** Eco score multiplier per plant registered */
-export const ECO_SCORE_PER_PLANT = 10
-
 // ─── Order System ─────────────────────────────────────────────────────────────
 
 export const ORDER_STATUSES = [
@@ -118,10 +110,11 @@ export const ORDER_STATUS_COLORS: Record<string, string> = {
 
 export const PAYMENT_PROVIDERS = ["RAZORPAY", "STRIPE"] as const
 
-export const PAYMENT_STATUSES = ["PENDING", "SUCCESS", "FAILED"] as const
+export const PAYMENT_STATUSES = ["PENDING", "SUCCESS", "FAILED", "REFUNDED"] as const
 
 export const PAYMENT_STATUS_COLORS: Record<string, string> = {
   PENDING: "text-amber-400 bg-amber-400/10 border-amber-400/30",
+  REFUNDED: "text-white/70 bg-white/10 border-white/30",
   SUCCESS: "text-emerald-400 bg-emerald-400/10 border-emerald-400/30",
   FAILED:  "text-red-400 bg-red-400/10 border-red-400/30",
 }

@@ -84,7 +84,7 @@ This checks the current verified primary email and both IDs again, refuses disab
 
 - [ ] Sign up at [Register](http://localhost:3000/register) with a fresh email. Verify the code. Check for one User row with the Clerk ID, verified email, USER role and an empty password field.
 - [ ] Save delivery details. Sign out and sign back in at [Login](http://localhost:3000/login). Confirm the original record and cart are restored and onboarding is skipped.
-- [ ] Visit `/checkout` while signed out. After signing in, confirm you return there. Repeat with an order page and a QR scan.
+- [ ] Visit `/dashboard/profile` while signed out. After signing in, confirm you return there. During the waitlist, `/checkout` and `/cart` redirect to the collection for all visitors.
 - [ ] Test incorrect passwords, the forgotten-password flow, a cancelled social login, and each enabled social provider. Check that signing out blocks the dashboard and that ordinary users cannot open admin customer records.
 - [ ] Change the verified email of a development user, check the webhook and confirm the same shop ID is retained. Remove a disposable Clerk account and check that its shop record is disabled.
 - [ ] Run `bun run test`, `bun run lint` and `bun run build`. The automated customer tests apply the SQL migrations to temporary PGlite PostgreSQL and simulate Clerk identities. They never use the configured customer database.

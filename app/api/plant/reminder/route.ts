@@ -1,14 +1,16 @@
+import { createHash } from "node:crypto"
 import { prisma } from "@/server/db/prisma"
 import { createReminderSchema } from "@/lib/validators"
 import { requireSession, isAuthError } from "@/lib/auth"
-import { getErrorMessage } from "@/lib/error-message"
 import { apiError, apiSuccess } from "@/lib/api-response"
 
 export async function POST(req: Request) {
   try {
     const payload = await requireSession(req)
     const body = await req.json()
-    const data = createReminderSchema.parse(body)
+    const parsed = createReminderSchema.safeParse(body)
+    if (!parsed.success) return apiError(parsed.error.issues[0].message, 400)
+    const data = parsed.data
     const reminderTime = new Date(data.time)
 
     const plant = await prisma.plant.findFirst({
@@ -37,6 +39,7 @@ export async function POST(req: Request) {
 
     const reminder = await prisma.reminder.create({
       data: {
+        id: createHash("sha256").update(JSON.stringify([payload.userId, data.plantId, reminderTime])).digest("hex"),
         userId: payload.userId,
         plantId: data.plantId,
         time: reminderTime,
@@ -54,10 +57,13 @@ export async function POST(req: Request) {
       return apiError(error.message, error.status, "UNAUTHORIZED")
     }
 
-    console.error("REMINDER_CREATE_ERROR", error)
+    if (error instanceof SyntaxError) return apiError("Invalid request", 400)
+    if (error instanceof Object && "code" in error && error.code === "P2002") {
+      return apiError("A reminder already exists at this time.", 409, "REMINDER_ALREADY_EXISTS")
+    }
     return apiError(
-      getErrorMessage(error, "Failed to set reminder"),
-      400,
+      "Failed to set reminder",
+      503,
       "REMINDER_CREATE_FAILED"
     )
   }
@@ -68,7 +74,7 @@ export async function GET(req: Request) {
     const payload = await requireSession(req)
 
     const reminders = await prisma.reminder.findMany({
-      where: { userId: payload.userId },
+      where: { userId: payload.userId, plant: { userId: payload.userId } },
       include: {
         plant: {
           select: { id: true, seedType: true, stage: true, qrCode: true },
@@ -77,17 +83,29 @@ export async function GET(req: Request) {
       orderBy: { time: "asc" },
     })
 
-    return apiSuccess(reminders)
+    return apiSuccess(reminders, { headers: { "Cache-Control": "private, no-store" } })
   } catch (error: unknown) {
     if (isAuthError(error)) {
       return apiError(error.message, error.status, "UNAUTHORIZED")
     }
 
-    console.error("REMINDER_FETCH_ERROR", error)
     return apiError(
-      getErrorMessage(error, "Failed to fetch reminders"),
+      "Failed to fetch reminders",
       500,
       "REMINDER_FETCH_FAILED"
     )
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const { userId } = await requireSession(req)
+    const id = new URL(req.url).searchParams.get("id")
+    if (!id) return apiError("Reminder ID required", 400)
+    const removed = await prisma.reminder.deleteMany({ where: { id, userId, plant: { userId } } })
+    return removed.count ? apiSuccess({ removed: true }) : apiError("Reminder not found", 404)
+  } catch (error) {
+    if (isAuthError(error)) return apiError(error.message, error.status)
+    return apiError("Unable to cancel this reminder.", 503)
   }
 }

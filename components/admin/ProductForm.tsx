@@ -1,5 +1,6 @@
 "use client"
 
+import { WAITLIST_ONLY } from "@/lib/commerce"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/Button"
@@ -139,8 +140,8 @@ export function ProductForm({ mode, product }: ProductFormProps) {
           />
         )}
         <Input label="Name" value={form.name} onChange={(e) => setField("name", e.target.value)} required />
-        <Input label="Price" type="number" min="0" step="1" value={form.price} onChange={(e) => setField("price", e.target.value)} required />
-        <Input label="Stock" type="number" min="0" step="1" value={form.stock} onChange={(e) => setField("stock", e.target.value)} required />
+        <Input label="Price" type="number" min="0.01" step="0.01" value={form.price} onChange={(e) => setField("price", e.target.value)} required />
+        {WAITLIST_ONLY && <Input label="Stock" type="number" min="0" step="1" value={form.stock} onChange={(e) => setField("stock", e.target.value)} required />}
         <Select
           label="Availability"
           value={form.availabilityStatus}

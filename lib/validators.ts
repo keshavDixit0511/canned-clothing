@@ -31,9 +31,9 @@ const productImageSchema = z.object({
 
 export const emailSchema = z
   .string({ message: "Email is required" })
+  .trim().max(254)
   .email("Enter a valid email address")
   .toLowerCase()
-  .trim()
 
 export const passwordSchema = z
   .string({ message: "Password is required" })
@@ -66,9 +66,8 @@ export const cuidSchema = z
 
 export const qrCodeSchema = z
   .string()
-  .min(1, "QR code is required")
+  .trim().min(1, "QR code is required")
   .max(255, "QR code is too long")
-  .trim()
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
@@ -152,62 +151,40 @@ export type OnboardingInput = z.infer<typeof onboardingSchema>
 // ─── Shipping Address ─────────────────────────────────────────────────────────
 
 export const shippingAddressSchema = z.object({
-  shippingName:    nameSchema,
-  shippingPhone:   phoneSchema.unwrap().or(z.literal("")).optional(),
-  shippingAddr:    z.string().min(5, "Enter a full address").max(200).trim(),
-  shippingCity:    z.string().min(2, "Enter a city").max(100).trim(),
-  shippingState:   z.string().min(2, "Enter a state").max(100).trim(),
-  shippingZip:     pincodeSchema,
-  shippingCountry: z.string().min(2).max(100).trim().default("India"),
+  shippingName: z.string().trim().min(2).max(100),
+  shippingPhone: z.string().max(24).transform(value => value.replace(/[\s()-]/g, ""))
+    .pipe(phoneSchema.unwrap()).transform(value => value.slice(-10)),
+  shippingAddr: z.string().trim().min(5, "Enter your complete delivery address").max(400),
+  shippingCity: z.string().trim().min(2).max(100),
+  shippingState: z.string().trim().min(2).max(100),
+  shippingZip: pincodeSchema,
+  shippingCountry: z.literal("India"),
 })
-
 export type ShippingAddressInput = z.infer<typeof shippingAddressSchema>
 
-// ─── Cart ─────────────────────────────────────────────────────────────────────
-
-export const addToCartSchema = z.object({
-  productId: cuidSchema,
-  quantity:  z.number().int().min(1).max(10).default(1),
+export const selectionSchema = z.object({
+  variantId: cuidSchema.max(128),
+  quantity: z.number().int().min(1).max(10),
 })
-
-export const updateCartItemSchema = z.object({
-  productId: cuidSchema,
-  quantity:  z.number().int().min(1).max(10),
-})
-
-export const removeCartItemSchema = z.object({
-  productId: cuidSchema,
-})
-
-export type AddToCartInput    = z.infer<typeof addToCartSchema>
-export type UpdateCartInput   = z.infer<typeof updateCartItemSchema>
-export type RemoveCartInput   = z.infer<typeof removeCartItemSchema>
-
-// ─── Order ────────────────────────────────────────────────────────────────────
-
+export const lineSchema = z.object({ id: cuidSchema.max(128), revision: z.number().int().nonnegative() })
 export const createOrderSchema = shippingAddressSchema.extend({
-  paymentProvider: z.enum(["RAZORPAY", "STRIPE"]),
+  requestId: z.string().uuid(),
+  quoteHash: z.string().regex(/^[a-f0-9]{64}$/),
+  direct: selectionSchema.optional(),
 })
-
 export type CreateOrderInput = z.infer<typeof createOrderSchema>
 
-// ─── Payment ──────────────────────────────────────────────────────────────────
-
 export const verifyPaymentSchema = z.object({
-  orderId:     cuidSchema,
-  providerRef: z.string().min(1, "Payment reference is required"),
-  provider:    z.enum(["RAZORPAY", "STRIPE"]),
+  orderId: cuidSchema.max(128),
+  rzpOrderId: z.string().regex(/^order_[a-zA-Z0-9]+$/),
+  rzpPaymentId: z.string().regex(/^pay_[a-zA-Z0-9]+$/),
+  rzpSignature: z.string().regex(/^[a-f0-9]{64}$/),
 })
-
 export type VerifyPaymentInput = z.infer<typeof verifyPaymentSchema>
 
 // ─── Plant ────────────────────────────────────────────────────────────────────
 
-export const registerPlantSchema = z.object({
-  qrCode:    qrCodeSchema,
-  seedType:  z.string().min(1, "Seed type is required").max(100).trim(),
-  productId: cuidSchema.optional(),
-})
+export const registerPlantSchema = z.object({ qrCode: qrCodeSchema })
 
 export const updatePlantStageSchema = z.object({
   plantId: cuidSchema,
@@ -250,48 +227,42 @@ export type CreateReminderInput = z.infer<typeof createReminderSchema>
 // ─── Product (Admin) ──────────────────────────────────────────────────────────
 
 export const createProductSchema = z.object({
-  name:        z.string().min(2).max(200).trim(),
+  name:        z.string().trim().min(2).max(200),
   slug:        slugSchema,
-  description: z.string().min(10).max(5000).trim(),
-  price:       z.number().positive("Price must be positive"),
-  stock:       z.number().int().min(0),
-  availabilityStatus: z.enum(PRODUCT_AVAILABILITY_STATUSES).default("IN_STOCK"),
-  activity:    z.string().min(1).max(100).trim(),
-  seedType:    z.string().min(1).max(100).trim(),
+  description: z.string().trim().min(10).max(5000),
+  price:       z.number().positive("Price must be positive").refine(value => {
+    const paise = Math.round(value * 100)
+    return Number.isSafeInteger(paise) && paise > 0 && value === paise / 100
+  }, "Use up to two decimal places"),
+  stock:       z.number().int().min(0).max(2147483647),
+  availabilityStatus: z.enum(PRODUCT_AVAILABILITY_STATUSES).default("COMING_SOON"),
+  activity:    z.string().trim().min(1).max(100),
+  seedType:    z.string().trim().min(1).max(100),
   images:      z
     .array(productImageSchema)
     .min(1, "At least one image is required"),
 })
 
-export const updateProductSchema = z
-  .object({
-    name: z.string().min(2).max(200).trim().optional(),
-    slug: slugSchema.optional(),
-    description: z.string().min(10).max(5000).trim().optional(),
-    price: z.number().positive("Price must be positive").optional(),
-    stock: z.number().int().min(0).optional(),
-    availabilityStatus: z.enum(PRODUCT_AVAILABILITY_STATUSES).optional(),
-    activity: z.string().min(1).max(100).trim().optional(),
-    seedType: z.string().min(1).max(100).trim().optional(),
-    images: z
-      .array(productImageSchema)
-      .min(1, "At least one image is required")
-      .optional(),
-  })
-  .refine((data) => Object.keys(data).length > 0, {
-    message: "At least one field must be provided",
-  })
+// A patch must never silently apply the creation defaults.
+export const updateProductSchema = createProductSchema
+  .extend({ availabilityStatus: z.enum(PRODUCT_AVAILABILITY_STATUSES) })
+  .partial()
+  .refine(data => Object.keys(data).length > 0, { message: "At least one field must be provided" })
 
 export type CreateProductInput = z.infer<typeof createProductSchema>
 export type UpdateProductInput = z.infer<typeof updateProductSchema>
 
-// â”€â”€â”€ Product Interest Lead â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Product interest lead
 
-const requiredPhoneSchema = phoneSchema.unwrap()
+const requiredPhoneSchema = z.string().max(24)
+  .transform(value => value.replace(/[\s()-]/g, ""))
+  .pipe(phoneSchema.unwrap())
+  .transform(value => value.slice(-10))
 
 export const createProductInterestLeadSchema = z.object({
-  productId: cuidSchema,
-  name: nameSchema,
+  productId: cuidSchema.max(128),
+  consent: z.literal(true, { message: "Please agree to be contacted about this product." }),
+  name: z.string().trim().min(2, "Please enter your name.").max(100),
   email: emailSchema,
   phone: requiredPhoneSchema,
   city: z.string().max(100).trim().optional(),

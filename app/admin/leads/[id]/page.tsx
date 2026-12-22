@@ -50,6 +50,21 @@ export default function AdminLeadDetailPage() {
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
 
+  async function removeLead() {
+    if (saving || !window.confirm("Permanently remove this waitlist entry, contact details and notes?")) return
+    setSaving(true)
+    setError("")
+    setSuccess("")
+    try {
+      const response = await fetch("/api/leads/" + id, { method: "DELETE" })
+      if (!response.ok) throw new Error()
+      window.location.replace("/admin/leads")
+    } catch {
+      setError("The entry could not be removed. Try again.")
+      setSaving(false)
+    }
+  }
+
   useEffect(() => {
     let mounted = true
 
@@ -202,6 +217,10 @@ export default function AdminLeadDetailPage() {
             Save lead
           </Button>
         </form>
+        <button type="button" disabled={saving} onClick={removeLead}
+          className="mt-8 rounded-xl border border-red-300/30 px-4 py-3 text-sm text-red-200 disabled:opacity-50">
+          Remove waitlist entry
+        </button>
       </Card>
     </div>
   )

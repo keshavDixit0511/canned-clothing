@@ -1,9 +1,13 @@
+import { WAITLIST_ONLY } from "@/lib/commerce"
+import { registryEnabled } from "@/server/tins"
 import Link from "next/link"
 import { requireAdminPage } from "@/server/auth/admin"
 
 export const dynamic = "force-dynamic"
 
 const navItems = [
+  ...(registryEnabled() ? [{ href: "/admin/tins", label: "Tins" }] : []),
+  ...(WAITLIST_ONLY ? [] : [{ href: "/admin/orders", label: "Orders" }]),
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/products", label: "Products" },
   { href: "/admin/leads", label: "Leads" },

@@ -1,236 +1,126 @@
-// components/visual/ThreeDTin.tsx
 "use client"
 
-import { useEffect, useRef } from "react"
-import { cn }                from "@/lib/utils"
+import { useEffect, useRef, useState } from "react"
+import { Rotate3D, Pause } from "lucide-react"
+import { TinArt } from "./TinArt"
 
-interface ThreeDTinProps {
-  className?: string
-  size?:      "sm" | "md" | "lg"
-  autoRotate?: boolean
-  color?:     string  // accent color hex
-}
-
-const SIZE_MAP = {
-  sm: { width: 120, height: 120 },
-  md: { width: 200, height: 200 },
-  lg: { width: 320, height: 320 },
-}
-
-export function ThreeDTin({
-  className,
-  size       = "md",
-  autoRotate = true,
-  color      = "#34d399",
-}: ThreeDTinProps) {
-  const mountRef = useRef<HTMLDivElement>(null)
-  const { width, height } = SIZE_MAP[size]
+// The still illustration is the default. Only download and run WebGL on request.
+export default function ThreeDTin() {
+  const mount = useRef<HTMLDivElement>(null)
+  const [playing, setPlaying] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    const mountNode = mountRef.current
-    if (!mountNode) return
-
-    let animFrameId: number
-    let renderer: import("three").WebGLRenderer | null = null
-    let scene: import("three").Scene | null = null
-    let camera: import("three").PerspectiveCamera | null = null
-    let tin: import("three").Group | null = null
-
-    ;(async () => {
-      const THREE = await import("three")
-
-      // ── Renderer ──────────────────────────────────────────────────────────
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-      renderer.setSize(width, height)
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-      renderer.toneMapping = THREE.ACESFilmicToneMapping
-      renderer.toneMappingExposure = 1.2
-      mountNode.appendChild(renderer.domElement)
-
-      // ── Scene ──────────────────────────────────────────────────────────────
-      scene = new THREE.Scene()
-
-      // ── Camera ─────────────────────────────────────────────────────────────
-      camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100)
-      camera.position.set(0, 0, 4)
-
-      // ── Lighting ───────────────────────────────────────────────────────────
-      const ambient = new THREE.AmbientLight(0xffffff, 0.3)
-      scene.add(ambient)
-
-      const keyLight = new THREE.DirectionalLight(0xffffff, 1.5)
-      keyLight.position.set(3, 4, 3)
-      scene.add(keyLight)
-
-      const fillLight = new THREE.DirectionalLight(color, 0.8)
-      fillLight.position.set(-3, -1, 2)
-      scene.add(fillLight)
-
-      const rimLight = new THREE.DirectionalLight(0xffffff, 0.6)
-      rimLight.position.set(0, -3, -3)
-      scene.add(rimLight)
-
-      // ── Tin can geometry ───────────────────────────────────────────────────
-      const tinGroup = new THREE.Group()
-
-      // Body
-      const bodyGeo = new THREE.CylinderGeometry(0.6, 0.6, 1.4, 64, 1, true)
-      const bodyMat = new THREE.MeshStandardMaterial({
-        color:     0xd4d4d4,
-        metalness: 0.96,
-        roughness: 0.12,
-        side:      THREE.DoubleSide,
-      })
-      const body = new THREE.Mesh(bodyGeo, bodyMat)
-      tinGroup.add(body)
-
-      // Label canvas texture
-      const canvas  = document.createElement("canvas")
-      canvas.width  = 512
-      canvas.height = 256
-      const ctx = canvas.getContext("2d")!
-
-      // Background
-      const grad = ctx.createLinearGradient(0, 0, 0, 256)
-      grad.addColorStop(0, "#0d1f0d")
-      grad.addColorStop(1, "#071209")
-      ctx.fillStyle = grad
-      ctx.fillRect(0, 0, 512, 256)
-
-      // DK monogram
-      ctx.font      = "bold 96px serif"
-      ctx.fillStyle = color
+    const host = mount.current
+    if (!host || !playing) return
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const stop = () => setPlaying(false)
+    const fail = () => { setFailed(true); stop() }
+    let disposed = false
+    let release = () => {}
+    media.addEventListener("change", stop)
+    const watch = new IntersectionObserver(([entry]) => { if (!entry.isIntersecting) stop() })
+    watch.observe(host)
+    async function render(node: HTMLDivElement) {
+      const [THREE, { RoomEnvironment }] = await Promise.all([
+        import("three"), import("three/addons/environments/RoomEnvironment.js"),
+      ])
+      if (disposed) return
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+      const scene = new THREE.Scene()
+      const camera = new THREE.PerspectiveCamera(38, 1, .1, 20)
+      camera.position.set(0, 0, 3.85)
+      const can = new THREE.Group()
+      scene.add(can)
+      const metal = new THREE.MeshStandardMaterial({ roughness: .26, metalness: .94, color: 0xe8f1ed })
+      const paint = document.createElement("canvas")
+      paint.width = 2048
+      paint.height = 800
+      const texture = new THREE.CanvasTexture(paint)
+      const label = new THREE.MeshStandardMaterial({ map: texture, roughness: .59 })
+      const generator = new THREE.PMREMGenerator(renderer)
+      const studio = new RoomEnvironment()
+      const light = generator.fromScene(studio)
+      studio.dispose()
+      generator.dispose()
+      scene.environment = light.texture
+      const meshes: import("three").Mesh[] = []
+      let frame = 0
+      release = () => {
+        cancelAnimationFrame(frame)
+        meshes.forEach(mesh => mesh.geometry.dispose())
+        metal.dispose()
+        label.dispose()
+        texture.dispose()
+        light.dispose()
+        renderer.domElement.removeEventListener("webglcontextlost", fail)
+        renderer.dispose()
+        renderer.domElement.remove()
+      }
+      const ctx = paint.getContext("2d")!
+      ctx.fillStyle = "#adf3cb"
+      ctx.fillRect(0, 0, paint.width, paint.height)
+      ctx.fillStyle = ctx.strokeStyle = "#0b392b"
       ctx.textAlign = "center"
-      ctx.globalAlpha = 0.9
-      ctx.fillText("DK", 256, 155)
-
-      // Brand name
-      ctx.font        = "bold 20px sans-serif"
-      ctx.fillStyle   = "rgba(255,255,255,0.6)"
-      ctx.globalAlpha = 0.7
-      ctx.letterSpacing = "8px"
-      ctx.fillText("ESTHETIQUE", 256, 200)
-
-      // Accent line
-      ctx.globalAlpha = 0.5
-      ctx.strokeStyle = color
-      ctx.lineWidth   = 2
-      ctx.beginPath()
-      ctx.moveTo(80, 215); ctx.lineTo(432, 215)
-      ctx.stroke()
-
-      const labelTex = new THREE.CanvasTexture(canvas)
-      const labelGeo = new THREE.CylinderGeometry(0.605, 0.605, 1.1, 64, 1, true)
-      const labelMat = new THREE.MeshStandardMaterial({
-        map:         labelTex,
-        transparent: true,
-        opacity:     0.95,
-        metalness:   0.1,
-        roughness:   0.7,
-      })
-      const label = new THREE.Mesh(labelGeo, labelMat)
-      label.position.y = -0.1
-      tinGroup.add(label)
-
-      // Lid
-      const lidGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.08, 64)
-      const lidMat = new THREE.MeshStandardMaterial({
-        color:     0xc0c0c0,
-        metalness: 0.98,
-        roughness: 0.08,
-      })
-      const lid = new THREE.Mesh(lidGeo, lidMat)
-      lid.position.y = 0.74
-      tinGroup.add(lid)
-
-      // Bottom cap
-      const capGeo = new THREE.CylinderGeometry(0.61, 0.58, 0.06, 64)
-      const cap    = new THREE.Mesh(capGeo, lidMat)
-      cap.position.y = -0.73
-      tinGroup.add(cap)
-
-      // Top rim ring
-      const rimGeo = new THREE.TorusGeometry(0.61, 0.022, 16, 64)
-      const rimMat = new THREE.MeshStandardMaterial({
-        color:     0xa0a0a0,
-        metalness: 0.99,
-        roughness: 0.05,
-      })
-      const rim = new THREE.Mesh(rimGeo, rimMat)
-      rim.rotation.x = Math.PI / 2
-      rim.position.y = 0.70
-      tinGroup.add(rim)
-
-      // Accent ring (emerald)
-      const accentGeo = new THREE.TorusGeometry(0.615, 0.015, 16, 64)
-      const accentMat = new THREE.MeshStandardMaterial({
-        color:     color,
-        metalness: 0.7,
-        roughness: 0.2,
-        emissive:  new THREE.Color(color),
-        emissiveIntensity: 0.3,
-      })
-      const accent = new THREE.Mesh(accentGeo, accentMat)
-      accent.rotation.x = Math.PI / 2
-      accent.position.y = 0.45
-      tinGroup.add(accent)
-
-      scene.add(tinGroup)
-      tin = tinGroup
-
-      // Intro animation — elastic drop
-      tin.position.y = 3
-      tin.scale.set(0.5, 0.5, 0.5)
-
-      const startTime = performance.now()
-      const INTRO_MS  = 1200
-
-      // ── Render loop ────────────────────────────────────────────────────────
-      function animate(now: number) {
-        animFrameId = requestAnimationFrame(animate)
-        if (!renderer || !scene || !camera || !tin) return
-
-        const elapsed = now - startTime
-
-        // Intro animation
-        if (elapsed < INTRO_MS) {
-          const t = elapsed / INTRO_MS
-          const eased = 1 - Math.pow(1 - t, 3)
-          tin.position.y = 3 * (1 - eased)
-          const s = 0.5 + 0.5 * eased
-          tin.scale.set(s, s, s)
-        } else {
-          tin.position.y = 0
-          tin.scale.set(1, 1, 1)
+      for (const x of [512, 1536]) {
+        ctx.font = "144px Anton, Impact, sans-serif"
+        ctx.fillText("ESTHETIQUE", x, 225, 640)
+        ctx.lineWidth = 3
+        for (let i = 0; i < 24; i++) {
+          const a = i * Math.PI / 12
+          ctx.beginPath()
+          ctx.ellipse(x + Math.cos(a) * 95, 457 + Math.sin(a) * 95, 94, 32, a, 0, Math.PI * 2)
+          ctx.stroke()
         }
-
-        // Auto rotation
-        if (autoRotate && elapsed > INTRO_MS) {
-          tin.rotation.y += 0.008
-        }
-
+        ctx.font = "bold 38px sans-serif"
+        ctx.fillText("G R O W   K I T", x, 735)
+      }
+      texture.colorSpace = THREE.SRGBColorSpace
+      const add = (geometry: import("three").BufferGeometry, material = metal, y = 0) => {
+        const mesh = new THREE.Mesh(geometry, material)
+        can.add(mesh)
+        meshes.push(mesh)
+        mesh.position.y = y
+        return mesh
+      }
+      add(new THREE.CylinderGeometry(.68, .68, 1.72, 96))
+      add(new THREE.CylinderGeometry(.685, .685, 1.52, 96, 1, true), label, -.035)
+      for (const y of [-.853, .853]) {
+        add(new THREE.TorusGeometry(.682, .024, 16, 96), metal, y).rotation.x = Math.PI / 2
+      }
+      for (const radius of [.6,.52,.32]) {
+        add(new THREE.TorusGeometry(radius, .012, 10, 72), metal, .861).rotation.x = Math.PI / 2
+      }
+      renderer.setSize(620, 620, false)
+      renderer.domElement.addEventListener("webglcontextlost", fail)
+      node.appendChild(renderer.domElement)
+      const start = performance.now()
+      function draw(now: number) {
+        if (disposed) return
+        const angle = (now - start) / 6000 * Math.PI * 2
+        can.rotation.set(.24, Math.PI / 2 + angle, -.22, "ZXY")
         renderer.render(scene, camera)
+        if (angle >= Math.PI * 2) return stop()
+        frame = requestAnimationFrame(draw)
       }
-
-      requestAnimationFrame(animate)
-    })()
-
-    return () => {
-      cancelAnimationFrame(animFrameId)
-      renderer?.dispose()
-      if (mountNode && renderer?.domElement) {
-        mountNode.removeChild(renderer.domElement)
-      }
+      frame = requestAnimationFrame(draw)
     }
-  }, [width, height, autoRotate, color])
+    void render(host).catch(() => { if (!disposed) fail() })
+    return () => {
+      disposed = true
+      media.removeEventListener("change", stop)
+      watch.disconnect()
+      release()
+    }
+  }, [playing])
 
-  return (
-    <div
-      ref={mountRef}
-      className={cn("relative", className)}
-      style={{ width, height }}
-    />
-  )
+  return <div className="hero-visual">
+    <div aria-hidden="true" className="orbit"><span/><span/></div>
+    <div aria-hidden="true" className="hero-art" ref={mount}><TinArt /></div>
+    {failed ? <span role="status" className="spin-control">3D unavailable</span> :
+      <button type="button" className="spin-control" onClick={() => setPlaying(!playing)}>
+        {playing ? <Pause aria-hidden="true" size={18}/> : <Rotate3D aria-hidden="true" size={18}/>}
+        {playing ? "Stop spin" : "Spin tin"}
+      </button>}
+  </div>
 }
-
-export default ThreeDTin

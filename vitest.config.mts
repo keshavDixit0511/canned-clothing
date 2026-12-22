@@ -13,6 +13,7 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
+    env: { RELEASE_TARGET: "", NEXT_PUBLIC_STOREFRONT_MODE: "waitlist", WAITLIST_PRODUCT_SLUGS: "" },
     include: ["tests/**/*.test.ts"],
     clearMocks: true,
   },

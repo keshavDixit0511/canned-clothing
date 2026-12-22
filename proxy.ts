@@ -1,3 +1,4 @@
+import { WAITLIST_ONLY } from "@/lib/commerce"
 import { NextResponse } from "next/server"
 import { clerkMiddleware } from "@clerk/nextjs/server"
 
@@ -7,6 +8,9 @@ const protectedPage = /^\/(admin|dashboard|onboarding|cart|checkout|orders)(\/|$
 
 export default clerkMiddleware(async (auth, request) => {
   const { pathname, search } = request.nextUrl
+  if (WAITLIST_ONLY && /^\/(cart|checkout)(\/|$)/.test(pathname)) {
+    return NextResponse.redirect(new URL("/products", request.url))
+  }
   if (protectedPage.test(pathname) && !(await auth()).userId) {
     const login = new URL("/login", request.url)
     login.searchParams.set("redirect", pathname + search)

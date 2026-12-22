@@ -1,6 +1,9 @@
+import { assertRelease } from "../server/release"
 import { mkdirSync } from "node:fs"
 import { delimiter, join } from "node:path"
 import { spawnSync } from "node:child_process"
+
+assertRelease(process.env)
 
 const root = process.cwd()
 const tempDir = join(root, ".tmp")

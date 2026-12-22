@@ -1,3 +1,12 @@
+// The public release collects interest only. Inventory remains visible to staff.
+export const WAITLIST_ONLY = process.env.NEXT_PUBLIC_STOREFRONT_MODE !== "razorpay_test"
+
+export function publicProduct<T extends { availabilityStatus: ProductAvailabilityStatus, variants?: { stock: number }[] }>(product: T) {
+  return WAITLIST_ONLY ? { ...product, availabilityStatus: "COMING_SOON" as const } : {
+    ...product, stock: product.variants?.reduce((sum, v) => sum + v.stock, 0) ?? 0,
+  }
+}
+
 export const PRODUCT_AVAILABILITY_STATUSES = [
   "COMING_SOON",
   "IN_STOCK",

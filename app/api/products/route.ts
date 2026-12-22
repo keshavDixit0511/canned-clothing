@@ -1,24 +1,30 @@
+import { publishedProducts, previewProduct } from "@/server/catalogue"
+import { publicProduct, WAITLIST_ONLY } from "@/lib/commerce"
 // app/api/products/route.ts
 
 import { NextRequest, NextResponse } from "next/server"
 import { Prisma }                    from "@prisma/client"
 import { prisma }                    from "@/server/db/prisma"
-import { requireAdminSession }       from "@/lib/auth"
-import { PRODUCT_AVAILABILITY_STATUSES, type ProductAvailabilityStatus } from "@/lib/commerce"
+import { requireAdminSession, isAuthError }       from "@/lib/auth"
+import { createProductSchema } from "@/lib/validators"
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url)
 
-    const search   = searchParams.get("search")   ?? ""
+    const search = (searchParams.get("search") ?? "").trim().slice(0, 120)
     const activity = searchParams.get("activity") ?? ""
     const seedType = searchParams.get("seedType") ?? ""
     const sort     = searchParams.get("sort")     ?? "newest"
-    const page     = parseInt(searchParams.get("page")  ?? "1")
-    const limit    = parseInt(searchParams.get("limit") ?? "20")
+    const page = Number(searchParams.get("page") ?? "1")
+    const limit = Number(searchParams.get("limit") ?? "20")
+    if (!Number.isInteger(page) || page < 1 || page > 100000 ||
+        !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return NextResponse.json({ error: "Invalid page or limit" }, { status: 400 })
+    }
 
     // Build where clause
-    const where: Prisma.ProductWhereInput = {}
+    const where: Prisma.ProductWhereInput = publishedProducts()
 
     if (search.trim()) {
       where.OR = [
@@ -45,82 +51,41 @@ export async function GET(req: NextRequest) {
 
     const products = await prisma.product.findMany({
       where,
-      orderBy,
+      orderBy: [orderBy, { id: "asc" }],
       skip:    (page - 1) * limit,
-      take:    limit,
+      take:    limit + 1,
       include: {
+        variants: !WAITLIST_ONLY,
         images: { orderBy: { order: "asc" } },
       },
     })
 
-    return NextResponse.json(products)
-  } catch (err) {
-    console.error("[products GET]", err)
+    return NextResponse.json(products.slice(0, limit).map(product => previewProduct(publicProduct(product))), {
+      headers: { "X-Has-More": String(products.length > limit) },
+    })
+  } catch {
     return NextResponse.json({ error: "Failed to fetch products" }, { status: 500 })
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const payload = await requireAdminSession(req)
-    if (payload.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+    await requireAdminSession(req)
+    const parsed = createProductSchema.safeParse(await req.json().catch(() => null))
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 })
     }
-
-    const body = (await req.json()) as {
-      name?: string
-      slug?: string
-      description?: string
-      price?: string | number
-      stock?: string | number
-      availabilityStatus?: string
-      activity?: string
-      seedType?: string
-      images?: Array<{ url: string; order?: number }>
-    }
-    const { name, slug, description, price, stock, activity, seedType, images } = body
-    const availabilityStatus = body.availabilityStatus
-      ? PRODUCT_AVAILABILITY_STATUSES.includes(
-          body.availabilityStatus as ProductAvailabilityStatus
-        )
-        ? (body.availabilityStatus as ProductAvailabilityStatus)
-        : null
-      : ("IN_STOCK" as ProductAvailabilityStatus)
-
-    if (availabilityStatus === null) {
-      return NextResponse.json({ error: "Invalid availability status" }, { status: 400 })
-    }
-
-    if (!name || !slug || !description || !price || !activity || !seedType) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
-    }
-
-    const existing = await prisma.product.findUnique({ where: { slug } })
-    if (existing) {
-      return NextResponse.json({ error: "Slug already exists" }, { status: 409 })
-    }
-
+    const { images, ...fields } = parsed.data
     const product = await prisma.product.create({
-      data: {
-        name,
-        slug,
-        description,
-        // Coerce numeric form inputs safely whether they arrive as strings or numbers.
-        price:    Number(price),
-        stock:    Number(stock),
-        availabilityStatus,
-        activity,
-        seedType,
-        images: images?.length
-          ? { create: images.map((img) => ({ url: img.url, order: img.order ?? 0 })) }
-          : undefined,
-      },
+      data: { ...fields, images: { create: images } },
       include: { images: { orderBy: { order: "asc" } } },
     })
-
     return NextResponse.json(product, { status: 201 })
-  } catch (err) {
-    console.error("[products POST]", err)
+  } catch (error) {
+    if (isAuthError(error)) return NextResponse.json({ error: error.message }, { status: error.status })
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return NextResponse.json({ error: "Slug already exists" }, { status: 409 })
+    }
     return NextResponse.json({ error: "Failed to create product" }, { status: 500 })
   }
 }

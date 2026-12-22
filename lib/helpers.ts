@@ -1,4 +1,3 @@
-import { CO2_KG_PER_PLANT, ECO_SCORE_PER_PLANT, PLANT_STAGE_POINTS } from "@/lib/constants"
 
 // ─── Types (inline — mirrors your Prisma models) ───────────────────────────────
 
@@ -102,32 +101,6 @@ export function getOrderStep(
 }
 
 // ─── Plant / Eco Helpers ──────────────────────────────────────────────────────
-
-/**
- * Estimated CO2 saved in kg based on number of mature plants.
- * Only mature plants are counted — they've completed the full cycle.
- */
-export function calcCO2Saved(plants: PlantLike[]): number {
-  const matureCount = plants.filter((p) => p.stage === "MATURE").length
-  return parseFloat((matureCount * CO2_KG_PER_PLANT).toFixed(1))
-}
-
-/**
- * Total eco score from all plants based on their current stage.
- */
-export function calcEcoScore(plants: PlantLike[]): number {
-  return plants.reduce(
-    (sum, plant) => sum + (PLANT_STAGE_POINTS[plant.stage] ?? 0),
-    0
-  )
-}
-
-/**
- * Eco score from registration count (matches your /api/eco logic).
- */
-export function calcEcoScoreFromCount(plantCount: number): number {
-  return plantCount * ECO_SCORE_PER_PLANT
-}
 
 /**
  * Returns the next stage for a plant, or null if already mature.

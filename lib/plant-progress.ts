@@ -32,3 +32,12 @@ export function getStageRewardPoints(stage: PlantStage) {
   return STAGE_REWARDS[stage] ?? 0
 }
 
+export const REGISTRATION_POINTS = 100
+export const LOG_POINTS = 25
+export const POINT_ACTIONS = [
+  { action: "Register a tin", pts: "+" + REGISTRATION_POINTS },
+  { action: "Save a new growth entry", pts: "+" + LOG_POINTS },
+  ...PLANT_STAGE_ORDER.slice(1).map(stage => ({
+    action: "Reach " + stage.toLowerCase(), pts: "+" + getStageRewardPoints(stage),
+  })),
+]

@@ -1,22 +1,19 @@
-import CartList from "@/components/cart/CartList"
-import CartSummary from "@/components/cart/CartSummary"
+import { redirect } from "next/navigation"
+import Link from "next/link"
+import { requireSession } from "@/lib/auth"
+import { WAITLIST_ONLY } from "@/lib/commerce"
+import { CartList } from "@/components/cart/CartList"
+import { quote } from "@/server/checkout/basket"
+import { prisma } from "@/server/db/prisma"
 
-export const dynamic = "force-dynamic"
-
-export default function CartPage() {
-  return (
-    <div className="max-w-7xl mx-auto px-6 py-10">
-      <h1 className="text-3xl font-bold mb-8">Your Cart</h1>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2">
-          <CartList />
-        </div>
-
-        <div>
-          <CartSummary />
-        </div>
-      </div>
-    </div>
-  )
+export default async function CartPage() {
+  if (WAITLIST_ONLY) redirect("/products")
+  const { userId } = await requireSession()
+  const cart = await quote(prisma, userId)
+  return <div className="shop-page max-w-2xl">
+    <h1>Your cart</h1>
+    <p>Test checkout · Stock is reserved after you confirm delivery details.</p>
+    <CartList initial={cart} key={cart.quoteHash} />
+    <Link href="/orders" className="text-emerald-300">Resume a payment in My orders →</Link>
+  </div>
 }

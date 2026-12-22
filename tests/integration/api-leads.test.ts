@@ -8,6 +8,10 @@ const requireAdminSession = vi.fn()
 
 vi.mock("@/server/db/prisma", () => ({
   prisma: {
+    $transaction: async (run: (tx: unknown) => unknown) => run({
+      product: { findUnique: productFindUnique },
+      productInterestLead: { findFirst: leadFindUnique, create: leadCreate },
+    }),
     product: {
       findUnique: productFindUnique,
     },
@@ -62,6 +66,7 @@ describe("POST /api/leads", () => {
         body: JSON.stringify({
           productId: "product_1",
           name: "Aman Verma",
+          consent: true,
           email: "aman@example.com",
           phone: "9876543210",
           city: "Mumbai",
@@ -74,7 +79,9 @@ describe("POST /api/leads", () => {
     )
 
     expect(response.status).toBe(201)
+    expect(await response.json()).toEqual({ message: "Interest received" })
     expect(leadCreate).toHaveBeenCalledWith({
+      select: { id: true },
       data: {
         productId: "product_1",
         name: "Aman Verma",

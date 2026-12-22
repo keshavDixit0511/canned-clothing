@@ -1,15 +1,27 @@
 "use client"
 
-import { useState } from "react"
-import { Button } from "@/components/ui/Button"
-import { Input } from "@/components/ui/Input"
-import { Textarea } from "@/components/ui/Input"
-import { Select } from "@/components/ui/Input"
+import Link from "next/link"
+import { useEffect, useRef, useState } from "react"
+import { CheckCircle2 } from "lucide-react"
+import { createProductInterestLeadSchema } from "@/lib/validators"
+import { shopRequest } from "@/lib/shop-request"
 import {
   LEAD_LIKED_CONCEPT_OPTIONS,
   LEAD_WILLING_TO_PAY_RANGE_OPTIONS,
   LEAD_WOULD_RECOMMEND_OPTIONS,
 } from "@/lib/commerce"
+
+const contacts = [
+  { name: "name", label: "Name", type: "text", autoComplete: "name", maxLength: 100 },
+  { name: "email", label: "Email", type: "email", autoComplete: "email", maxLength: 254 },
+  { name: "phone", label: "Phone", type: "tel", autoComplete: "tel", maxLength: 24 },
+  { name: "city", label: "City (optional)", type: "text", autoComplete: "address-level2", maxLength: 100 },
+]
+const questions = [
+  { name: "likedConcept", label: "Do you like the concept?", options: LEAD_LIKED_CONCEPT_OPTIONS },
+  { name: "wouldRecommend", label: "Would you recommend it?", options: LEAD_WOULD_RECOMMEND_OPTIONS },
+  { name: "willingToPayRange", label: "What would you pay?", options: LEAD_WILLING_TO_PAY_RANGE_OPTIONS },
+]
 
 type InterestFormProps = {
   productId: string
@@ -18,172 +30,116 @@ type InterestFormProps = {
   subtitle?: string
 }
 
-type FormState = {
-  name: string
-  email: string
-  phone: string
-  city: string
-  likedConcept: string
-  willingToPayRange: string
-  wouldRecommend: string
-  comment: string
-}
-
-const INITIAL_STATE: FormState = {
-  name: "",
-  email: "",
-  phone: "",
-  city: "",
-  likedConcept: "YES",
-  willingToPayRange: "PRICE_1299_1599",
-  wouldRecommend: "YES",
-  comment: "",
-}
-
 export function InterestForm({
-  productId,
-  productName,
-  title = "Join the early access list",
-  subtitle = "Tell us what you think so we can validate pricing and the concept before bringing this product into stock.",
+  productId, productName, title = "Join the waitlist",
+  subtitle = "Get a launch update for this style. Joining is free and doesn’t reserve a product.",
 }: InterestFormProps) {
-  const [form, setForm] = useState<FormState>(INITIAL_STATE)
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
-  const [success, setSuccess] = useState("")
+  const [success, setSuccess] = useState(false)
   const [error, setError] = useState("")
+  const confirmation = useRef<HTMLDivElement>(null)
 
-  function setField<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setForm((current) => ({ ...current, [key]: value }))
-  }
+  useEffect(() => {
+    if (success) confirmation.current?.focus()
+  }, [success])
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setLoading(true)
+    if (loading) return
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    const parsed = createProductInterestLeadSchema.safeParse({
+      ...Object.fromEntries(fields), productId, consent: fields.has("consent"),
+    })
     setError("")
-    setSuccess("")
-
-    try {
-      const response = await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          productId,
-          name: form.name,
-          email: form.email,
-          phone: form.phone,
-          city: form.city,
-          likedConcept: form.likedConcept,
-          willingToPayRange: form.willingToPayRange,
-          wouldRecommend: form.wouldRecommend,
-          comment: form.comment,
-        }),
-      })
-
-      const data = await response.json()
-      if (!response.ok) {
-        throw new Error(data.error ?? "Failed to submit interest")
+    if (!parsed.success) {
+      const messages: Record<string, string> = {}
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0])
+        messages[key] ??= questions.some(q => q.name === key) ? "Choose one answer." : issue.message
       }
-
-      setSuccess(`Thanks, we saved your interest in ${productName}.`)
-      setForm(INITIAL_STATE)
+      if (messages.productId) setError("Please reload the product and try again.")
+      setErrors(messages)
+      requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+      return
+    }
+    setErrors({})
+    setLoading(true)
+    try {
+      await shopRequest("/api/leads", "POST", { ...parsed.data, website: fields.get("website") })
+      setSuccess(true)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Failed to submit interest")
+      setError(cause instanceof Error ? cause.message : "We couldn’t save your details. Please try again.")
     } finally {
       setLoading(false)
     }
   }
 
-  return (
-    <form
-      onSubmit={handleSubmit}
-      className="rounded-[28px] border border-emerald-400/15 bg-white/4 p-5 sm:p-6 space-y-4"
-    >
-      <div>
-        <p className="text-xs font-bold uppercase tracking-[0.22em] text-emerald-300/80">
-          Validation form
-        </p>
-        <h3 className="mt-2 text-2xl text-white leading-none" style={{ fontFamily: "var(--font-bebas, 'Bebas Neue', sans-serif)" }}>
-          {title}
-        </h3>
-        <p className="mt-2 text-sm leading-6 text-white/50">{subtitle}</p>
-      </div>
+  function validation(name: string) {
+    return {
+      "aria-invalid": !!errors[name],
+      "aria-describedby": errors[name] ? name + "-error" : name === "phone" ? "phone-hint" : undefined,
+    }
+  }
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Input
-          label="Name"
-          value={form.name}
-          onChange={(e) => setField("name", e.target.value)}
-          placeholder="Aman Verma"
-          required
-        />
-        <Input
-          label="Email"
-          type="email"
-          value={form.email}
-          onChange={(e) => setField("email", e.target.value)}
-          placeholder="aman@email.com"
-          required
-        />
-        <Input
-          label="Phone"
-          value={form.phone}
-          onChange={(e) => setField("phone", e.target.value)}
-          placeholder="+91 98765 43210"
-          required
-        />
-        <Input
-          label="City"
-          value={form.city}
-          onChange={(e) => setField("city", e.target.value)}
-          placeholder="Mumbai"
-        />
-        <Select
-          label="Liked concept"
-          value={form.likedConcept}
-          onChange={(e) => setField("likedConcept", e.target.value)}
-          options={[...LEAD_LIKED_CONCEPT_OPTIONS]}
-        />
-        <Select
-          label="Would recommend"
-          value={form.wouldRecommend}
-          onChange={(e) => setField("wouldRecommend", e.target.value)}
-          options={[...LEAD_WOULD_RECOMMEND_OPTIONS]}
-        />
-        <div className="sm:col-span-2">
-          <Select
-            label="Willing to pay"
-            value={form.willingToPayRange}
-            onChange={(e) => setField("willingToPayRange", e.target.value)}
-            options={[...LEAD_WILLING_TO_PAY_RANGE_OPTIONS]}
-          />
+  function message(name: string) {
+    return errors[name] && <p className="field-error" id={name + "-error"}>{errors[name]}</p>
+  }
+
+  if (success) return <div ref={confirmation} tabIndex={-1} className="waitlist-success" role="status">
+    <CheckCircle2 size={32} aria-hidden="true" />
+    <h2>You’re on the waitlist</h2>
+    <p>Thanks, we saved your interest in {productName}.</p>
+    <Link className="store-link" href="/products">Explore other products</Link>
+  </div>
+
+  return <form className="waitlist-form" onSubmit={handleSubmit} noValidate onChange={event => {
+    const name = event.target.name
+    if (errors[name]) setErrors(current => ({ ...current, [name]: "" }))
+  }}>
+    <h2>{title}</h2>
+    <p>{subtitle}</p>
+    <fieldset disabled={loading}>
+      <legend className="sr-only">Contact details and feedback</legend>
+      <div className="waitlist-fields">
+        <div className="contact-grid">
+          {contacts.map(({ name, label, ...props }) => <div key={name}>
+            <label htmlFor={name}>{label}</label>
+            <input id={name} name={name} {...props} {...validation(name)} required={name !== "city"} />
+            {name === "phone" && <small id="phone-hint">10-digit Indian mobile number</small>}
+            {message(name)}
+          </div>)}
         </div>
-        <div className="sm:col-span-2">
-          <Textarea
-            label="Comment"
-            value={form.comment}
-            onChange={(e) => setField("comment", e.target.value)}
-            placeholder="What would make this a must-buy for you?"
-            rows={4}
-          />
+        {questions.map(({ name, label, options }) => <fieldset key={name}>
+          <legend>{label}</legend>
+          <div className="survey-options">
+            {options.map(option => <label key={option.value}>
+              <input type="radio" name={name} value={option.value} required {...validation(name)} />
+              {option.label}
+            </label>)}
+          </div>
+          {message(name)}
+        </fieldset>)}
+        <div>
+          <label htmlFor="comment">Comment (optional)</label>
+          <textarea id="comment" name="comment" maxLength={1000} rows={3} {...validation("comment")} />
+          {message("comment")}
+        </div>
+        <input type="text" name="website" tabIndex={-1} autoComplete="off" hidden aria-hidden="true" />
+        <div>
+          <label className="waitlist-consent">
+            <input type="checkbox" name="consent" required {...validation("consent")} />
+            I agree to receive email or phone updates from ESTHETIQUE about this product.
+          </label>
+          {message("consent")}
+          <Link className="store-link" href="/privacy">How we use your details</Link>
         </div>
       </div>
-
-      {error && (
-        <p className="rounded-2xl border border-red-400/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">
-          {error}
-        </p>
-      )}
-
-      {success && (
-        <p className="rounded-2xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
-          {success}
-        </p>
-      )}
-
-      <Button type="submit" variant="eco" loading={loading} fullWidth>
-        Send interest
-      </Button>
-    </form>
-  )
+    </fieldset>
+    {error && <p role="alert" className="field-error">{error}</p>}
+    <button type="submit" className="store-primary" aria-disabled={loading}>{loading ? "Joining…" : "Join waitlist"}</button>
+  </form>
 }
 
 export default InterestForm

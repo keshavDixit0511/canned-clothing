@@ -1,48 +1,49 @@
-// components/cart/CartList.tsx
 "use client"
 
 import Link from "next/link"
-import { useCartStore } from "@/store/cartStore"
-import { CartItem } from "./CartItem"
+import { useState } from "react"
+import { rupees, type Basket, type BasketLine } from "@/lib/checkout"
+import { refreshCount } from "@/hooks/useCart"
+import { shopRequest } from "@/lib/shop-request"
+import { CartSummary } from "./CartSummary"
 
-interface CartListProps {
-  onItemClick?: () => void
-}
-
-export function CartList({ onItemClick }: CartListProps) {
-  const { items } = useCartStore()
-
-  if (items.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-12 text-center">
-        <span className="text-5xl mb-4">🛒</span>
-        <p
-          className="text-2xl text-white mb-2"
-          style={{ fontFamily: "var(--font-bebas, 'Bebas Neue', sans-serif)" }}
-        >
-          Cart is Empty
-        </p>
-        <p className="text-sm text-white/35 mb-6">
-          Add a DK tin to get started.
-        </p>
-        <Link
-          href="/products"
-          onClick={onItemClick}
-          className="rounded-xl bg-emerald-500 hover:bg-emerald-400 px-5 py-2.5 text-sm font-bold text-white transition-colors"
-        >
-          Shop Now →
-        </Link>
-      </div>
-    )
+export function CartList({ initial, readOnly = false }: { initial: Basket, readOnly?: boolean }) {
+  const [basket, setBasket] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  async function edit({ id, revision }: BasketLine, quantity?: number) {
+    setBusy(true)
+    setError("")
+    try {
+      setBasket(await shopRequest<Basket>("/api/cart", quantity ? "PATCH" : "DELETE", { id, revision, quantity }))
+      refreshCount()
+    } catch (e) { setError((e as Error).message) }
+    finally { setBusy(false) }
   }
-
-  return (
-    <div className="space-y-3">
-      {items.map((item) => (
-        <CartItem key={item.productId} item={item} />
-      ))}
-    </div>
-  )
+  return <section className="shop-panel space-y-6">
+    {!basket.items.length && <p>Your cart is empty.</p>}
+    {basket.items.map(item => <div key={item.variantId || item.id} className="space-y-2">
+      <div className="flex flex-wrap justify-between gap-3 font-semibold">
+        <Link href={"/products/" + item.slug}>{item.name}</Link>
+        <span>{rupees(item.unitPaise * item.quantity)}</span>
+      </div>
+      <p className="text-sm text-white/70">{item.size} · {item.colour} · {item.sku} · {item.quantity} × {rupees(item.unitPaise)}</p>
+      {!item.available && <p className="text-amber-200">Unavailable in this quantity. Please update or remove.</p>}
+      {!readOnly && <div className="flex items-center gap-3">
+        <button className="shop-button" aria-label={"Decrease " + item.sku} disabled={busy || item.quantity <= 1 || !item.stock}
+          onClick={() => edit(item, Math.min(item.quantity - 1, item.stock, 10))}>−</button>
+        {item.quantity}
+        <button className="shop-button" aria-label={"Increase " + item.sku} disabled={busy || item.quantity >= Math.min(item.stock, 10)}
+          onClick={() => edit(item, item.quantity + 1)}>+</button>
+        <button className="ml-auto text-sm underline" disabled={busy} onClick={() => edit(item)}>Remove</button>
+      </div>}
+    </div>)}
+    {basket.items.length > 0 && <CartSummary amounts={basket} />}
+    {error && <p role="alert">{error} <button className="underline" onClick={() => window.location.reload()}>Reload</button></p>}
+    {!readOnly && <div className="flex flex-wrap gap-3">
+      <Link className="shop-button" href="/products">Continue shopping</Link>
+      {!busy && !!basket.items.length && basket.items.every(item => item.available) &&
+        <a className="shop-button primary" href="/checkout">Checkout</a>}
+    </div>}
+  </section>
 }
-
-export default CartList

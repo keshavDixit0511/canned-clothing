@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic" 
 
 import { useEffect, useState } from "react"
+import { POINT_ACTIONS } from "@/lib/plant-progress"
 import Image from "next/image"
 import { cn } from "@/lib/utils"
 
@@ -24,15 +25,6 @@ const RANK_CONFIG: Record<number, { color: string; bg: string; icon: string }> =
   2: { color: "#9ca3af", bg: "rgba(156,163,175,0.12)", icon: "🥈" },
   3: { color: "#f97316", bg: "rgba(249,115,22,0.10)",  icon: "🥉" },
 }
-
-const POINT_ACTIONS = [
-  { action: "Register Tin",  pts: "+100" },
-  { action: "Log Growth",    pts: "+25"  },
-  { action: "Reach Sprout",  pts: "+50"  },
-  { action: "Reach Growing", pts: "+75"  },
-  { action: "Reach Mature",  pts: "+200" },
-  { action: "Daily Visit",   pts: "+10"  },
-]
 
 function getInitials(name: string) {
   return name.split(" ").slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("")
@@ -96,7 +88,7 @@ export default function LeaderboardPage() {
                   <p className="text-xs text-white/30">Points to next rank</p>
                   <p className="text-sm font-bold text-amber-400">
                     {leaders[me.rank - 2]
-                      ? `+${(leaders[me.rank - 2].points - me.points).toLocaleString("en-IN")}`
+                      ? `+${(leaders[me.rank - 2].points - me.points + 1).toLocaleString("en-IN")}`
                       : "—"
                     }
                   </p>
@@ -226,7 +218,7 @@ export default function LeaderboardPage() {
               </div>
             ))}
             <p className="text-xs text-white/25 pt-2 text-center">
-              Points are awarded automatically as you grow your plants and engage with the platform.
+              Each stage earns points once per tin. Identical journal entries count once per UTC day.
             </p>
           </div>
         )}

@@ -13,10 +13,12 @@ import {
 
 export const dynamic = "force-dynamic"
 
-export default async function AdminLeadsPage() {
+export default async function AdminLeadsPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const page = Math.max(1, Math.min(100000, Math.trunc(Number((await searchParams).page) || 1)))
   await requireAdminPage()
   const leads = await prisma.productInterestLead.findMany({
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    take: 26, skip: (page - 1) * 25,
     include: {
       product: {
         select: {
@@ -38,7 +40,7 @@ export default async function AdminLeadsPage() {
         </h2>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-white/8">
+      <div className="overflow-x-auto rounded-2xl border border-white/8">
         <table className="min-w-full divide-y divide-white/8 text-left text-sm">
           <thead className="bg-white/4 text-white/45">
             <tr>
@@ -52,7 +54,7 @@ export default async function AdminLeadsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-white/8">
-            {leads.map((lead) => {
+            {leads.slice(0, 25).map((lead) => {
               const status = getLeadStatusMeta(lead.status)
               const availability = getProductAvailabilityMeta(lead.product.availabilityStatus)
               return (
@@ -95,6 +97,11 @@ export default async function AdminLeadsPage() {
           </tbody>
         </table>
       </div>
+      {!leads.length && <p className="mt-4 text-sm">No waitlist entries on this page.</p>}
+      <nav className="mt-5 flex gap-6 text-sm text-emerald-300" aria-label="Waitlist pages">
+        {page > 1 && <Link href={"?page=" + (page - 1)}>Previous</Link>}
+        {leads.length > 25 && <Link href={"?page=" + (page + 1)}>Next</Link>}
+      </nav>
     </Card>
   )
 }

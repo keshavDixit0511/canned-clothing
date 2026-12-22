@@ -3,7 +3,7 @@ import Link from "next/link"
 import { prisma } from "@/server/db/prisma"
 import { Card } from "@/components/ui/Card"
 import { Badge } from "@/components/ui/Badge"
-import { getProductAvailabilityMeta } from "@/lib/commerce"
+import { getProductAvailabilityMeta, WAITLIST_ONLY } from "@/lib/commerce"
 
 export const dynamic = "force-dynamic"
 
@@ -11,7 +11,7 @@ function formatINR(amount: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0, maximumFractionDigits: 2,
   }).format(amount)
 }
 
@@ -19,6 +19,7 @@ export default async function AdminProductsPage() {
   await requireAdminPage()
   const products = await prisma.product.findMany({
     include: {
+      variants: !WAITLIST_ONLY,
       images: { orderBy: { order: "asc" } },
       _count: { select: { interestLeads: true } },
     },
@@ -56,7 +57,8 @@ export default async function AdminProductsPage() {
           </thead>
           <tbody className="divide-y divide-white/8">
             {products.map((product) => {
-              const availability = getProductAvailabilityMeta(product.availabilityStatus)
+              const stock = WAITLIST_ONLY ? product.stock : product.variants.reduce((n, v) => n + v.stock, 0)
+              const availability = getProductAvailabilityMeta(product.availabilityStatus, stock)
               return (
                 <tr key={product.id} className="bg-black/10">
                   <td className="px-4 py-3">
@@ -70,7 +72,7 @@ export default async function AdminProductsPage() {
                   <td className="px-4 py-3">
                     <Badge variant={availability.badge as never}>{availability.label}</Badge>
                   </td>
-                  <td className="px-4 py-3 text-white/75">{product.stock}</td>
+                  <td className="px-4 py-3 text-white/75">{stock}</td>
                   <td className="px-4 py-3 text-white/75">{product._count.interestLeads}</td>
                   <td className="px-4 py-3 text-white/75">{formatINR(product.price)}</td>
                   <td className="px-4 py-3 text-right">

@@ -32,6 +32,7 @@ enum PaymentStatus {
   PENDING
   SUCCESS
   FAILED
+  REFUNDED
 }
 
 enum ProductAvailabilityStatus {
@@ -137,6 +138,8 @@ model Product {
 
   plants Plant[]
   interestLeads ProductInterestLead[]
+  variants ProductVariant[]
+  tins IssuedTin[]
 }
 
 model ProductImage {
@@ -153,6 +156,21 @@ model ProductImage {
 //////////////////////////////////////////////////////
 // CART
 //////////////////////////////////////////////////////
+
+model ProductVariant {
+  id           String   @id @default(cuid())
+  productId    String
+  product      Product  @relation(fields: [productId], references: [id])
+  sku          String   @unique
+  size         String
+  colour       String
+  measurements String
+  stock        Int
+  cartItems    CartItem[]
+  orderItems   OrderItem[]
+
+  @@unique([productId, size, colour])
+}
 
 model Cart {
   id     String @id @default(cuid())
@@ -173,6 +191,12 @@ model CartItem {
 
   quantity Int
 
+  variantId String?
+  variant ProductVariant? @relation(fields: [variantId], references: [id])
+  revision Int @default(0)
+
+  @@unique([cartId, variantId])
+
   cart    Cart    @relation(fields: [cartId], references: [id])
   product Product @relation(fields: [productId], references: [id])
 }
@@ -188,6 +212,22 @@ model Order {
 
   status      OrderStatus @default(PENDING)
   totalAmount Float
+
+  // Nullable for orders created before the checkout migration.
+  requestKey String? @unique
+  activeBuyer String? @unique
+  quoteHash String?
+  subtotalPaise Int?
+  taxPaise Int?
+  shippingPaise Int?
+  totalPaise Int?
+  expiresAt DateTime?
+  releasedAt DateTime?
+  packedAt DateTime?
+  tracking String?
+  reviewReason String?
+  refundedAt DateTime?
+  @@index([status, expiresAt])
 
   shippingName    String
   shippingPhone   String
@@ -212,6 +252,15 @@ model OrderItem {
 
   quantity Int
   price    Float
+  unitPaise Int?
+  productName String?
+  sku String?
+  size String?
+  colour String?
+  variantId String?
+  variant ProductVariant? @relation(fields: [variantId], references: [id])
+  sourceLineId String?
+  sourceRevision Int?
 
   order   Order   @relation(fields: [orderId], references: [id])
   product Product @relation(fields: [productId], references: [id])
@@ -229,6 +278,10 @@ model Payment {
 
   provider    PaymentProvider
   providerRef String?
+  providerOrderId String? @unique
+  providerPaymentId String? @unique
+  amountPaise Int?
+  currency String?
 
   amount Float
   status PaymentStatus
@@ -239,6 +292,19 @@ model Payment {
 //////////////////////////////////////////////////////
 // PLANT SYSTEM
 //////////////////////////////////////////////////////
+
+model IssuedTin {
+  code      String    @id
+  serial    String    @unique
+  productId String
+  product   Product   @relation(fields: [productId], references: [id])
+  seedType  String
+  issuedAt  DateTime  @default(now())
+  claimedAt DateTime?
+  revokedAt DateTime?
+
+  @@index([issuedAt])
+}
 
 model Plant {
   id String @id @default(cuid())
@@ -356,4 +422,12 @@ model Leaderboard {
   rank   Int?
 
   updatedAt DateTime @updatedAt
+}
+
+model WaitlistLimit {
+  key       String   @id
+  attempts  Int
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
 }

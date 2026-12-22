@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic"
 
 import { useEffect, useState } from "react"
+import { Reminders } from "@/components/eco/Reminders"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
 import { useCountUp } from "@/hooks"
@@ -19,7 +20,7 @@ interface DashboardData {
     image: string | null
     onboardingCompleted?: boolean
   }
-  eco: { treesPlanted: number; orders: number; ecoScore: number }
+  eco: { registered: number; orders: number; mature: number }
   leaderboard: { points: number; rank: number | null }
   plants: { id: string; seedType: string; stage: string; createdAt: string }[]
   orders: { id: string; status: string; totalAmount: number; createdAt: string }[]
@@ -93,12 +94,10 @@ function StatCard({
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [greeting, setGreeting] = useState("")
-
-  useEffect(() => {
+  const [greeting] = useState(() => {
     const hour = new Date().getHours()
-    setGreeting(hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening")
-  }, [])
+    return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
+  })
 
   useEffect(() => {
     ;(async () => {
@@ -113,7 +112,7 @@ export default function DashboardPage() {
 
         const [profile, eco, leaderboard, plants, orders] = await Promise.all([
           profileRes.ok ? profileRes.json() : { name: null, firstName: null, lastName: null, email: null, image: null },
-          ecoRes.ok ? ecoRes.json() : { treesPlanted: 0, orders: 0, ecoScore: 0 },
+          ecoRes.ok ? ecoRes.json() : { registered: 0, orders: 0, mature: 0 },
           lbRes.ok ? lbRes.json() : { points: 0, rank: null },
           plantsRes.ok ? plantsRes.json() : [],
           ordersRes.ok ? ordersRes.json() : [],
@@ -134,12 +133,11 @@ export default function DashboardPage() {
     })()
   }, [])
 
-  const co2 = useCountUp((data?.eco.treesPlanted ?? 0) * 21, 1800, !!data)
   const points = useCountUp(data?.leaderboard.points ?? 0, 1600, !!data)
 
   const quickLinks = [
     { href: "/dashboard/plants", emoji: "🌱", label: "My Plants", desc: "Track your tins" },
-    { href: "/dashboard/eco-impact", emoji: "🌍", label: "Eco Impact", desc: "Your CO2 saved" },
+    { href: "/dashboard/eco-impact", emoji: "🌍", label: "Eco Impact", desc: "Garden milestones" },
     { href: "/dashboard/leaderboard", emoji: "🏆", label: "Leaderboard", desc: "See your rank" },
     { href: "/products", emoji: "📦", label: "Shop", desc: "Get a new tin" },
     { href: "/dashboard/profile", emoji: "👤", label: "Profile", desc: "Edit your info" },
@@ -181,8 +179,8 @@ export default function DashboardPage() {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard
             emoji="🌱"
-            label="Tins Planted"
-            value={data?.eco.treesPlanted ?? 0}
+            label="Tins registered"
+            value={data?.eco.registered ?? 0}
             sub="Total registered"
             color="#34d399"
             href="/dashboard/plants"
@@ -190,9 +188,9 @@ export default function DashboardPage() {
           />
           <StatCard
             emoji="🌍"
-            label="KG CO2 Saved"
-            value={`${co2} kg`}
-            sub="Environmental impact"
+            label="Mature plants"
+            value={data?.eco.mature ?? 0}
+            sub="Marked mature by you"
             color="#a3e635"
             href="/dashboard/eco-impact"
             delay={80}
@@ -210,12 +208,14 @@ export default function DashboardPage() {
             emoji="📦"
             label="Orders"
             value={data?.eco.orders ?? 0}
-            sub="Total purchases"
+            sub="Shipped or delivered"
             color="#9ca3af"
             href="/orders"
             delay={240}
           />
         </div>
+
+        <Reminders dueOnly />
 
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="min-w-0 overflow-hidden rounded-2xl border border-white/8 bg-white/3">

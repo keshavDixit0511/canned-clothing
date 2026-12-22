@@ -62,18 +62,7 @@ describe("GET /api/plant?qrCode=", () => {
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toEqual({
       isOwner: false,
-      plant: {
-        id: "plant_1",
-        seedType: "Basil",
-        stage: "SPROUT",
-        createdAt: "2026-03-26T00:00:00.000Z",
-        product: {
-          id: "product_1",
-          name: "Basil Tee",
-          slug: "basil-tee",
-          seedType: "Basil",
-        },
-      },
+      plant: { seedType: "Basil", stage: "SPROUT", product: { name: "Basil Tee" } },
     })
   })
 

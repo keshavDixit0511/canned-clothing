@@ -4,6 +4,7 @@
 export const dynamic = "force-dynamic" 
 
 import { useEffect, useState } from "react"
+import { Reminders } from "@/components/eco/Reminders"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
 
@@ -18,12 +19,12 @@ interface Plant {
 }
 
 const STAGE_CONFIG: Record<string, {
-  emoji: string; color: string; bgGlow: string; glow: string; label: string; xp: number; maxXp: number
+  emoji: string; color: string; bgGlow: string; glow: string; label: string
 }> = {
-  SEEDED:  { emoji: "🌱", color: "text-amber-400",   bgGlow: "bg-amber-500/10",   glow: "#f59e0b", label: "Seeded",    xp: 100,  maxXp: 250  },
-  SPROUT:  { emoji: "🌿", color: "text-lime-400",    bgGlow: "bg-lime-500/10",    glow: "#a3e635", label: "Sprouting", xp: 250,  maxXp: 600  },
-  GROWING: { emoji: "🪴", color: "text-green-400",   bgGlow: "bg-green-500/10",   glow: "#4ade80", label: "Growing",   xp: 600,  maxXp: 1000 },
-  MATURE:  { emoji: "🌳", color: "text-emerald-400", bgGlow: "bg-emerald-500/10", glow: "#34d399", label: "Mature",    xp: 1000, maxXp: 1000 },
+  SEEDED:  { emoji: "🌱", color: "text-amber-400",   bgGlow: "bg-amber-500/10",   glow: "#f59e0b", label: "Seeded"  },
+  SPROUT:  { emoji: "🌿", color: "text-lime-400",    bgGlow: "bg-lime-500/10",    glow: "#a3e635", label: "Sprouting"  },
+  GROWING: { emoji: "🪴", color: "text-green-400",   bgGlow: "bg-green-500/10",   glow: "#4ade80", label: "Growing" },
+  MATURE:  { emoji: "🌳", color: "text-emerald-400", bgGlow: "bg-emerald-500/10", glow: "#34d399", label: "Mature" },
 }
 
 const STAGE_ORDER = ["SEEDED", "SPROUT", "GROWING", "MATURE"]
@@ -34,7 +35,8 @@ function getDaysSinceCreated(createdAt: string) {
 
 function PlantCard({ plant, index }: { plant: Plant; index: number }) {
   const s = STAGE_CONFIG[plant.stage] ?? STAGE_CONFIG.SEEDED
-  const pct = (s.xp / s.maxXp) * 100
+  const position = STAGE_ORDER.indexOf(plant.stage) + 1
+  const pct = position / STAGE_ORDER.length * 100
   const days = getDaysSinceCreated(plant.createdAt)
   const [barW, setBarW] = useState(0)
   const [visible, setVisible] = useState(false)
@@ -80,8 +82,8 @@ function PlantCard({ plant, index }: { plant: Plant; index: number }) {
       {/* Stage progress bar */}
       <div className="mb-4 space-y-1.5">
         <div className="flex justify-between text-[10px]">
-          <span className="text-white/40">XP Progress</span>
-          <span className={cn("font-bold", s.color)}>{s.xp} / {s.maxXp} XP</span>
+          <span className="text-white/40">Growth stage</span>
+          <span className={cn("font-bold", s.color)}>{position} of {STAGE_ORDER.length}</span>
         </div>
         <div className="h-1.5 w-full rounded-full bg-white/8 overflow-hidden">
           <div
@@ -128,7 +130,7 @@ function PlantCard({ plant, index }: { plant: Plant; index: number }) {
       {/* Actions */}
       <div className="flex gap-2">
         <Link
-          href={`/scan/${plant.qrCode}`}
+          href={`/scan/${encodeURIComponent(plant.qrCode)}`}
           className="flex-1 rounded-xl border border-emerald-400/30 bg-emerald-400/10 py-2 text-center text-xs font-bold text-emerald-400 hover:bg-emerald-400/20 transition-colors"
         >
           Open Garden →
@@ -141,12 +143,13 @@ function PlantCard({ plant, index }: { plant: Plant; index: number }) {
 export default function PlantsPage() {
   const [plants, setPlants] = useState<Plant[]>([])
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    fetch("/api/plant")
-      .then((r) => r.ok ? r.json() : [])
+    fetch("/api/plant", { cache: "no-store" })
+      .then((r) => { if (!r.ok) throw new Error(); return r.json() })
       .then((data) => setPlants(Array.isArray(data) ? data : []))
-      .catch(() => {})
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false))
   }, [])
 
@@ -175,6 +178,8 @@ export default function PlantsPage() {
           </Link>
         </div>
 
+        <Reminders />
+
         {/* Stage summary pills */}
         {plants.length > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -200,12 +205,14 @@ export default function PlantsPage() {
               <div key={i} className="rounded-2xl border border-white/6 bg-white/3 h-64 animate-pulse" />
             ))}
           </div>
+        ) : failed ? (
+          <p role="alert">Could not load your plants. <button className="underline" onClick={() => window.location.reload()}>Retry</button></p>
         ) : plants.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-center">
             <p className="text-6xl mb-4">🌱</p>
             <h2 className="font-['Bebas_Neue',_sans-serif] text-3xl text-white mb-2">No Plants Yet</h2>
             <p className="text-sm text-white/40 mb-6 max-w-xs">
-              Buy a DK tin, scan the QR code, and plant your growth kit to get started.
+              Scan the QR label inside your tin to start a private garden.
             </p>
             <Link href="/products"
               className="rounded-2xl bg-emerald-500 hover:bg-emerald-400 px-6 py-3 text-sm font-bold text-white transition-colors">

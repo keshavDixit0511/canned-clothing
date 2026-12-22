@@ -3,79 +3,47 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
+import { useAuth } from "@clerk/nextjs"
+import { PLANT_STAGE_ORDER as STAGE_ORDER, REGISTRATION_POINTS, LOG_POINTS, getStageRewardPoints } from "@/lib/plant-progress"
+import { Reminders } from "@/components/eco/Reminders"
+import { shopRequest } from "@/lib/shop-request"
 import Link from "next/link"
 import Image from "next/image"
 import { cn } from "@/lib/utils"
 import { formatDate, timeAgo } from "@/lib/utils"
 import { getPlantStageProgress } from "@/lib/helpers"
 import { parseApiResponse, errorFromUnknown } from "@/lib/api-client"
-import { API, ROUTES } from "@/lib/constants"
+import { API, SUPPORT_EMAIL } from "@/lib/constants"
 import type { GrowthLog, Plant, PlantStage, QRScanResponse } from "@/types/plant"
 
 export const dynamic = "force-dynamic"
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
-type PageState =
-  | { status: "loading" }
-  | { status: "unclaimed"; qrCode: string }
-  | { status: "public"; plant: PublicPlant }
-  | { status: "register"; qrCode: string }
-  | { status: "claimed" }
-  | { status: "loaded"; plant: Plant; isOwner: boolean }
-  | { status: "error"; message: string }
-
-type PublicPlant = {
-  id: string
-  seedType: string
-  stage: PlantStage
-  createdAt: string
-  product: {
-    id: string
-    name: string
-    slug: string
-    seedType: string
-  } | null
-}
-
-function toDateTimeLocalValue(date: Date) {
-  const pad = (value: number) => value.toString().padStart(2, "0")
-
-  return [
-    date.getFullYear(),
-    pad(date.getMonth() + 1),
-    pad(date.getDate()),
-  ].join("-") + `T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-// ─── Constants ─────────────────────────────────────────────────────────────────
-
-const STAGE_ORDER: PlantStage[] = ["SEEDED", "SPROUT", "GROWING", "MATURE"]
-
 const STAGE_CONFIG: Record<PlantStage, {
-  label: string; emoji: string; xp: number; maxXp: number
+  label: string; emoji: string;
   color: string; glow: string; bgGlow: string; quest: string
 }> = {
   SEEDED:  {
-    label: "Seeded",  emoji: "🌱", xp: 100,  maxXp: 250,
+    label: "Seeded",  emoji: "🌱",
     color: "text-amber-400",   glow: "#f59e0b", bgGlow: "bg-amber-500/20",
-    quest: "Keep soil moist for 5 days to unlock SPROUT stage",
+    quest: "Follow the sowing instructions on your seed packet. Look for the first shoot.",
   },
   SPROUT:  {
-    label: "Sprouting", emoji: "🌿", xp: 250, maxXp: 600,
+    label: "Sprouting", emoji: "🌿",
     color: "text-lime-400",    glow: "#a3e635", bgGlow: "bg-lime-500/20",
-    quest: "Move to sunlight and thin to one seedling to continue growing",
+    quest: "Look for new leaves and follow the light guidance on the packet.",
   },
   GROWING: {
-    label: "Growing",  emoji: "🪴", xp: 600,  maxXp: 1000,
+    label: "Growing",  emoji: "🪴",
     color: "text-green-400",   glow: "#4ade80", bgGlow: "bg-green-500/20",
-    quest: "Water deeply every 2 days — full sun unlocks MATURE stage",
+    quest: "Check soil moisture regularly and give the roots room to grow.",
   },
   MATURE:  {
-    label: "Mature 🏆", emoji: "🌳", xp: 1000, maxXp: 1000,
+    label: "Mature 🏆", emoji: "🌳",
     color: "text-emerald-400", glow: "#34d399", bgGlow: "bg-emerald-500/20",
-    quest: "Your plant has reached full potential. You're an eco champion!",
+    quest: "Keep a record of new leaves, flowers or harvests.",
   },
 }
 
@@ -85,7 +53,6 @@ const BADGES = [
   { id: "grower",        emoji: "🪴", label: "Green Thumb",    desc: "Reached Growing stage" },
   { id: "champion",      emoji: "🏆", label: "Eco Champion",   desc: "Fully matured a plant" },
   { id: "logger",        emoji: "📸", label: "Documenter",     desc: "Logged 3+ growth entries" },
-  { id: "streak",        emoji: "🔥", label: "Daily Streak",   desc: "Visited 3 days in a row" },
 ]
 
 // ─── Particle Background ──────────────────────────────────────────────────────
@@ -134,46 +101,6 @@ function Particles() {
     </div>
   )
 }
-
-// ─── XP Bar ───────────────────────────────────────────────────────────────────
-
-function XPBar({ stage }: { stage: PlantStage }) {
-  const cfg = STAGE_CONFIG[stage]
-  const [width, setWidth] = useState(0)
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setWidth((cfg.xp / cfg.maxXp) * 100)
-    }, 400)
-    return () => clearTimeout(t)
-  }, [stage, cfg.xp, cfg.maxXp])
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex justify-between text-xs">
-        <span className="font-semibold text-white/60">XP Progress</span>
-        <span className={cn("font-bold font-['Syne']", cfg.color)}>
-          {cfg.xp} / {cfg.maxXp} XP
-        </span>
-      </div>
-      <div className="h-2.5 w-full rounded-full bg-white/8 overflow-hidden">
-        <div
-          className="h-full rounded-full transition-all duration-1000 ease-out relative overflow-hidden"
-          style={{
-            width: `${width}%`,
-            background: `linear-gradient(90deg, ${cfg.glow}80, ${cfg.glow})`,
-            boxShadow: `0 0 8px ${cfg.glow}60`,
-          }}
-        >
-          {/* Shimmer */}
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-[shimmer_2s_ease-in-out_infinite]" />
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ─── Stage Timeline ───────────────────────────────────────────────────────────
 
 function StageTimeline({ stage }: { stage: PlantStage }) {
   const currentIdx = STAGE_ORDER.indexOf(stage)
@@ -243,7 +170,7 @@ function BadgeGrid({ plant }: { plant: Plant }) {
   if (plant.growthLogs.length >= 3) earned.add("logger")
 
   return (
-    <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
       {BADGES.map((badge) => {
         const has = earned.has(badge.id)
         return (
@@ -304,7 +231,7 @@ function GrowthLogFeed({ logs }: { logs: GrowthLog[] }) {
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-sm text-white/75 leading-relaxed">
+            <p className="text-sm text-white/75 leading-relaxed break-words">
               {log.note ?? "Growth logged"}
             </p>
             <p className="mt-1 text-[11px] text-white/30">{timeAgo(log.createdAt)}</p>
@@ -406,564 +333,99 @@ function AddLogForm({
 
 // ─── Reminder Form ────────────────────────────────────────────────────────────
 
-function ReminderForm({ plantId }: { plantId: string }) {
-  const [time, setTime]         = useState("")
-  const [loading, setLoading]   = useState(false)
-  const [success, setSuccess]   = useState(false)
-  const [error, setError]       = useState<string | null>(null)
-  const minTime = toDateTimeLocalValue(new Date(Date.now() + 60000))
-
-  const handleSet = async () => {
-    if (!time || loading) return
-    setLoading(true)
-    setError(null)
-    setSuccess(false)
-    try {
-      const res = await fetch(API.plantReminder, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ plantId, time: new Date(time).toISOString() }),
-      })
-      const parsed = await parseApiResponse<{ id: string }>(res)
-      if (!parsed.ok) throw new Error(parsed.error)
-
-      setSuccess(true)
-      setTime("")
-    } catch (error: unknown) {
-      setError(errorFromUnknown(error, "Failed to set reminder"))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-3">
-      <div className="flex items-center gap-2 mb-1">
-        <span className="text-lg">💧</span>
-        <p className="text-sm font-semibold text-white/80">Set Water Reminder</p>
-      </div>
-
-      {success ? (
-        <p className="text-sm text-emerald-400 flex items-center gap-2">
-          <span>✓</span> Reminder set! We&apos;ll remind you to water your plant.
-        </p>
-      ) : (
-        <>
-          <input
-            type="datetime-local"
-            value={time}
-            min={minTime}
-            onChange={(e) => {
-              setTime(e.target.value)
-              setSuccess(false)
-            }}
-            className={cn(
-              "w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2",
-              "text-sm text-white/70 focus:outline-none focus:border-emerald-400/40",
-              "transition-colors [color-scheme:dark]"
-            )}
-          />
-          {error && <p className="text-xs text-red-400">{error}</p>}
-          <button
-            onClick={handleSet}
-            disabled={loading || !time}
-            className={cn(
-              "w-full rounded-lg border border-sky-400/30 bg-sky-400/10 py-2",
-              "text-sm font-semibold text-sky-400 hover:bg-sky-400/20",
-              "transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed"
-            )}
-          >
-            {loading ? "Setting..." : "Set Reminder"}
-          </button>
-        </>
-      )}
-    </div>
-  )
+function Support() {
+  return <p className="text-sm text-white/70">
+    Damaged label or unexpected claim? Keep the serial and your proof of purchase.
+    {SUPPORT_EMAIL ? <a className="ml-2 underline" href={"mailto:" + SUPPORT_EMAIL}>Contact support</a>
+      : " Contact the seller who supplied your tin."}
+  </p>
 }
-
-// ─── Shop Nudge Card ──────────────────────────────────────────────────────────
-
-function ShopNudge({ stage, seedType }: { stage: PlantStage; seedType: string }) {
-  const nudges: Record<PlantStage, { headline: string; sub: string; cta: string }> = {
-    SEEDED:  {
-      headline: "🎁 Power up your seedling",
-      sub:      "Get another tin and plant a companion — studies show companion planting boosts growth by 30%.",
-      cta:      "Shop Companion Tins →",
-    },
-    SPROUT:  {
-      headline: "⚡ Your sprout needs a squad",
-      sub:      "Plants grow better together. Add a new tin to your garden and earn +50 XP.",
-      cta:      "Add to Collection →",
-    },
-    GROWING: {
-      headline: "🏆 You're a serious grower",
-      sub:      "Unlock the Eco Champion badge faster — plant one more tin and hit MATURE twice as quick.",
-      cta:      "Grow Your Garden →",
-    },
-    MATURE:  {
-      headline: "🌟 Champion unlocked — what's next?",
-      sub:      "You've maxed this plant. Start a new journey — each new tin earns 100 bonus XP.",
-      cta:      "Start a New Tin →",
-    },
-  }
-
-  const nudge = nudges[stage]
-
-  return (
-    <div className="relative overflow-hidden rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-950/60 to-green-950/60 p-5">
-      {/* Glow */}
-      <div className="absolute -top-6 -right-6 h-24 w-24 rounded-full bg-emerald-400/15 blur-2xl pointer-events-none" />
-
-      <p className="font-['Syne'] text-base font-bold text-white mb-1">{nudge.headline}</p>
-      <p className="text-sm text-white/55 leading-relaxed mb-4">{nudge.sub}</p>
-
-      <Link
-        href={`/products?seedType=${encodeURIComponent(seedType)}`}
-        className={cn(
-          "inline-flex items-center gap-2 rounded-xl",
-          "bg-emerald-500 hover:bg-emerald-400 px-4 py-2.5",
-          "text-sm font-bold text-white transition-all duration-200",
-          "hover:shadow-lg hover:shadow-emerald-500/25 hover:-translate-y-0.5"
-        )}
-      >
-        {nudge.cta}
-      </Link>
-    </div>
-  )
-}
-
-// ─── Register Flow ────────────────────────────────────────────────────────────
-
-function RegisterPlant({
-  qrCode, onRegistered,
-}: {
-  qrCode: string
-  onRegistered: (plant: Plant) => void
-}) {
-  const [seedType, setSeedType] = useState("")
-  const [loading, setLoading]   = useState(false)
-  const [error, setError]       = useState<string | null>(null)
-
-  const handleRegister = async () => {
-    if (!seedType.trim() || loading) return
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await fetch(API.plantRegister, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ qrCode, seedType }),
-      })
-      const parsed = await parseApiResponse<Plant>(res)
-      if (!parsed.ok) {
-        if (parsed.code === "PLANT_ALREADY_REGISTERED_BY_USER") {
-          const existingRes = await fetch(`${API.plants}?qrCode=${encodeURIComponent(qrCode)}`, {
-            credentials: "include",
-            cache: "no-store",
-          })
-          const existing = await parseApiResponse<QRScanResponse>(existingRes)
-          if (existing.ok && existing.data.isOwner) {
-            onRegistered(existing.data.plant)
-            return
-          }
-        }
-
-        throw new Error(parsed.error)
-      }
-
-      onRegistered(parsed.data)
-    } catch (error: unknown) {
-      setError(errorFromUnknown(error, "Registration failed"))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <Particles />
-
-      <div className="relative w-full max-w-sm space-y-6 text-center">
-        {/* Scan animation */}
-        <div className="relative mx-auto h-28 w-28">
-          <div className="absolute inset-0 rounded-full bg-emerald-500/10 animate-ping" />
-          <div className="absolute inset-3 rounded-full bg-emerald-500/15 animate-ping" style={{ animationDelay: "0.3s" }} />
-          <div className="relative h-full w-full rounded-full border-2 border-emerald-400/50 bg-emerald-400/10 flex items-center justify-center">
-            <span className="text-5xl animate-bounce">🌱</span>
-          </div>
-        </div>
-
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.25em] text-emerald-400 mb-2">
-            New Tin Detected
-          </p>
-          <h1 className="font-['Syne'] text-3xl font-black text-white">
-            Claim Your Plant
-          </h1>
-          <p className="mt-2 text-sm text-white/50">
-            This tin hasn&apos;t been activated yet. Register it to start your growing journey.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl p-5 space-y-4 text-left">
-          <div>
-            <label className="text-xs font-semibold text-white/50 uppercase tracking-wider mb-2 block">
-              What seed came in your tin?
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {["tomato", "basil", "marigold"].map((seed) => (
-                <button
-                  key={seed}
-                  onClick={() => setSeedType(seed)}
-                  className={cn(
-                    "rounded-xl border py-2.5 text-sm font-medium capitalize transition-all duration-200",
-                    seedType === seed
-                      ? "border-emerald-400/50 bg-emerald-400/15 text-emerald-300"
-                      : "border-white/10 bg-white/5 text-white/50 hover:text-white/80"
-                  )}
-                >
-                  {seed === "tomato" ? "🍅" : seed === "basil" ? "🌿" : "🌼"} {seed}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {error && (
-            <p className="rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-400">
-              {error}
-            </p>
-          )}
-
-          <button
-            onClick={handleRegister}
-            disabled={loading || !seedType}
-            className={cn(
-              "w-full rounded-xl bg-emerald-500 py-3 text-sm font-bold text-white",
-              "transition-all duration-200 hover:bg-emerald-400 hover:-translate-y-0.5",
-              "hover:shadow-lg hover:shadow-emerald-500/30",
-              "disabled:opacity-40 disabled:cursor-not-allowed disabled:translate-y-0"
-            )}
-          >
-            {loading ? "Activating tin..." : "Activate & Start Growing 🌱"}
-          </button>
-        </div>
-
-        <p className="text-xs text-white/25">QR Code: {qrCode}</p>
-      </div>
-    </div>
-  )
-}
-
-function PublicScanGate({
-  loginHref,
-  qrCode,
-}: {
-  loginHref: string
-  qrCode: string
-}) {
-  return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <Particles />
-      <div className="w-full max-w-md space-y-5 rounded-3xl border border-white/10 bg-white/5 p-6 text-center backdrop-blur-xl">
-        <p className="text-5xl">🌱</p>
-        <p className="font-['Syne'] text-2xl font-black text-white">
-          This tin is ready to claim
-        </p>
-        <p className="text-sm text-white/50 leading-relaxed">
-          Sign in to activate this QR code, claim ownership, and unlock reminders,
-          growth logs, and points.
-        </p>
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <Link
-            href={loginHref}
-            className="flex-1 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-400 transition-colors"
-          >
-            Sign in to claim
-          </Link>
-          <Link
-            href="/products"
-            className="flex-1 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-bold text-white/75 hover:text-white hover:bg-white/10 transition-colors"
-          >
-            Browse products
-          </Link>
-        </div>
-        <p className="text-[11px] text-white/25">QR Code: {qrCode}</p>
-      </div>
-    </div>
-  )
-}
-
-function PublicPlantSummary({
-  plant,
-  loginHref,
-  isAuthenticated,
-}: {
-  plant: PublicPlant
-  loginHref: string
-  isAuthenticated: boolean
-}) {
-  const cfg = STAGE_CONFIG[plant.stage]
-
-  return (
-    <div className="min-h-screen bg-[#050d0a]">
-      <Particles />
-      <div className="mx-auto max-w-lg px-4 pt-12 pb-20">
-        <div className="rounded-3xl border border-white/10 bg-white/5 p-6 space-y-5 backdrop-blur-xl">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/30 mb-2">
-              QR Scan Result
-            </p>
-            <h1 className="font-['Syne'] text-3xl font-black text-white">
-              {plant.product?.name ?? "Tin Garden"}
-            </h1>
-            <p className="mt-2 text-sm text-white/50">
-              This tin is already claimed, so we can only show a limited public view.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
-            <div className="flex items-center justify-between">
-              <span className={cn("text-sm font-bold", cfg.color)}>
-                {cfg.emoji} {cfg.label}
-              </span>
-              <span className="text-xs text-white/30">
-                Since {formatDate(plant.createdAt)}
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-white/65">
-              {plant.seedType} • {plant.product?.seedType ?? "Seeded tin"}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/8 bg-white/3 p-4 text-left">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/30 mb-2">
-              What you can do
-            </p>
-            <p className="text-sm text-white/50 leading-relaxed">
-              {isAuthenticated
-                ? "View your own plants in the dashboard or continue scanning your tins."
-                : "Sign in if this is your tin, or browse products to start a new one."}
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Link
-              href={isAuthenticated ? "/dashboard/plants" : loginHref}
-              className="flex-1 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-400 transition-colors text-center"
-            >
-              {isAuthenticated ? "Open dashboard" : "Sign in"}
-            </Link>
-            <Link
-              href="/products"
-              className="flex-1 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-bold text-white/75 hover:text-white hover:bg-white/10 transition-colors text-center"
-            >
-              Shop more tins
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function ScanPage() {
-  const params  = useParams()
-  const router  = useRouter()
-  const codeParam = params.code
-  const code = Array.isArray(codeParam) ? codeParam[0] : codeParam
-  const loginHref = `${ROUTES.login}?redirect=${encodeURIComponent(ROUTES.scan(code ?? ""))}`
+  const { code } = useParams<{ code: string }>()
+  const { userId } = useAuth()
+  return <Scan key={code + ":" + userId} code={code} signedIn={!!userId} />
+}
 
-  const [state, setState]           = useState<PageState>({ status: "loading" })
-  const [logs, setLogs]             = useState<GrowthLog[]>([])
-  const [activeTab, setActiveTab]   = useState<"overview" | "logs" | "guide" | "badges">("overview")
+function Scan({ code, signedIn }: { code: string, signedIn: boolean }) {
+  const [result, setResult] = useState<QRScanResponse | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
   const [justRegistered, setJustRegistered] = useState(false)
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
-
+  const [activeTab, setActiveTab] = useState<"overview" | "logs" | "guide" | "badges">("overview")
+  const loginHref = "/login?redirect=" + encodeURIComponent("/scan/" + encodeURIComponent(code))
   useEffect(() => {
-    if (!code?.trim()) {
-      setState({ status: "error", message: "Invalid QR code" })
-      return
-    }
+    let active = true
+    shopRequest<QRScanResponse>(API.plants + "?qrCode=" + encodeURIComponent(code), "GET")
+      .then(next => { if (active) setResult(next) })
+      .catch(e => { if (active) setError(e.message) })
+    return () => { active = false }
+  }, [code])
 
-    let cancelled = false
-
-    ;(async () => {
-      try {
-        const [profileRes, plantRes] = await Promise.all([
-          fetch(API.profile, {
-            credentials: "include",
-            cache: "no-store",
-          }),
-          fetch(`${API.plants}?qrCode=${encodeURIComponent(code)}`, {
-            credentials: "include",
-            cache: "no-store",
-          }),
-        ])
-
-        const profile = profileRes.ok ? await profileRes.json() : null
-        const authed = Boolean(profile?.email)
-        const parsed = await parseApiResponse<QRScanResponse>(plantRes)
-
-        if (cancelled) return
-        setIsAuthenticated(authed)
-
-        if (!parsed.ok) {
-          if (parsed.status === 404) {
-            setLogs([])
-            setJustRegistered(false)
-            setState({ status: "unclaimed", qrCode: code })
-            return
-          }
-
-          if (parsed.status === 401) {
-            router.push(loginHref)
-            return
-          }
-
-          throw new Error(parsed.error)
-        }
-
-        if (!parsed.data.isOwner) {
-          setLogs([])
-          setJustRegistered(false)
-          setState({ status: "public", plant: parsed.data.plant as PublicPlant })
-          return
-        }
-
-        setLogs(parsed.data.plant.growthLogs ?? [])
-        setJustRegistered(false)
-        setState({ status: "loaded", plant: parsed.data.plant, isOwner: true })
-      } catch (error: unknown) {
-        if (!cancelled) {
-          setState({
-            status: "error",
-            message: errorFromUnknown(error, "Failed to load plant"),
-          })
-        }
-      }
-    })()
-
-    return () => {
-      cancelled = true
-    }
-  }, [code, loginHref, router])
-
-  useEffect(() => {
-    if (!justRegistered) return
-
-    const timeout = window.setTimeout(() => setJustRegistered(false), 5000)
-    return () => window.clearTimeout(timeout)
-  }, [justRegistered])
-
-  const handleRegistered = (plant: Plant) => {
-    setLogs(plant.growthLogs ?? [])
-    setJustRegistered(true)
-    setState({ status: "loaded", plant, isOwner: true })
+  async function claim() {
+    setBusy(true)
+    setError("")
+    try {
+      const { data } = await shopRequest<{ data: Plant }>(API.plantRegister, "POST", { qrCode: code })
+      setResult({ isOwner: true, plant: data })
+      setJustRegistered(true)
+      window.dispatchEvent(new Event("garden-change"))
+    } catch (e) { setError((e as Error).message) }
+    finally { setBusy(false) }
   }
 
+  async function advance(plant: Plant, stage: PlantStage) {
+    setBusy(true)
+    setError("")
+    try {
+      const updated = await shopRequest<Plant>(API.plants, "PATCH", { plantId: plant.id, stage })
+      setResult({ isOwner: true, plant: updated })
+      setJustRegistered(false)
+      window.dispatchEvent(new Event("garden-change"))
+    } catch (e) { setError((e as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  if (!result) return <div className="shop-page max-w-lg">
+    {error ? <>
+      <h1>Check your label</h1>
+      <p role="alert">{error}</p>
+      <Support />
+      <button className="shop-button" onClick={() => window.location.reload()}>Check again</button>
+    </> : <p role="status">Checking your tin…</p>}
+  </div>
+
+  if (!result.isOwner) {
+    const preview = result.plant ?? result.tin
+    return <div className="shop-page max-w-lg">
+      <section className="shop-panel space-y-5">
+        <p className="text-xs font-bold tracking-widest uppercase text-emerald-300">Tin garden · {preview.product?.name.replace(/^DK\s+/i, "")}</p>
+        <span aria-hidden className="block text-6xl">{result.plant ? STAGE_CONFIG[result.plant.stage].emoji : "🌱"}</span>
+        <h1>{preview.seedType}</h1>
+        {result.plant ? <>
+          <p>Already claimed · {STAGE_CONFIG[result.plant.stage].label}</p>
+          <p>The journal and watering schedule are private to the grower.</p>
+          <Link className="shop-button" href={signedIn ? "/dashboard/plants" : loginHref}>{signedIn ? "My plants" : "Sign in as the owner"}</Link>
+        </> : <>
+          <p>Claim this tin once to start your private growth journal and earn {REGISTRATION_POINTS} Green Points.</p>
+          {signedIn
+            ? <button className="shop-button primary" disabled={busy} onClick={claim}>{busy ? "Claiming…" : "Claim my tin"}</button>
+            : <Link href={loginHref} className="shop-button primary">Sign in to claim</Link>}
+        </>}
+        {error && <p role="alert">{error} <button className="underline" onClick={() => window.location.reload()}>Check status</button></p>}
+      </section>
+      <Support />
+    </div>
+  }
+
+  const { plant } = result
+  const logs = plant.growthLogs
+  const nextStage = STAGE_ORDER[STAGE_ORDER.indexOf(plant.stage) + 1]
   const handleLogAdded = (log: GrowthLog) => {
-    setLogs((prev) => [log, ...prev])
-    setState((prev) =>
-      prev.status === "loaded"
-        ? {
-            ...prev,
-            plant: {
-              ...prev.plant,
-              growthLogs: [log, ...(prev.plant.growthLogs ?? [])],
-            },
-          }
-        : prev
-    )
+    setResult({ isOwner: true, plant: { ...plant, growthLogs: [log, ...logs] } })
+    setJustRegistered(false)
+    window.dispatchEvent(new Event("garden-change"))
   }
-
-  // ── Loading ──
-  if (state.status === "loading") {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Particles />
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-12 w-12 rounded-full border-2 border-emerald-400/30 border-t-emerald-400 animate-spin" />
-          <p className="text-sm text-white/40 font-medium">Reading QR code...</p>
-        </div>
-      </div>
-    )
-  }
-
-  // ── Error ──
-  if (state.status === "error") {
-    return (
-      <div className="flex min-h-screen items-center justify-center px-4">
-        <div className="text-center space-y-4">
-          <p className="text-4xl">⚠️</p>
-          <p className="font-['Syne'] text-xl font-bold text-white">Something went wrong</p>
-          <p className="text-sm text-white/50">{state.message}</p>
-          <button onClick={() => router.back()} className="text-sm text-emerald-400 underline">
-            Go back
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  // ── Claimed by someone else ──
-  if (state.status === "unclaimed") {
-    return (
-      <div className="min-h-screen bg-[#050d0a]">
-        {isAuthenticated ? (
-          <RegisterPlant qrCode={state.qrCode} onRegistered={handleRegistered} />
-        ) : (
-          <PublicScanGate loginHref={loginHref} qrCode={state.qrCode} />
-        )}
-      </div>
-    )
-  }
-
-  if (state.status === "public") {
-    return (
-      <PublicPlantSummary
-        plant={state.plant}
-        loginHref={loginHref}
-        isAuthenticated={isAuthenticated}
-      />
-    )
-  }
-
-  if (state.status === "claimed") {
-    return (
-      <div className="flex min-h-screen items-center justify-center px-4">
-        <Particles />
-        <div className="text-center space-y-4 max-w-xs">
-          <p className="text-5xl">🔒</p>
-          <h2 className="font-['Syne'] text-2xl font-black text-white">Already Claimed</h2>
-          <p className="text-sm text-white/50">
-            This tin has already been registered by another grower. Each tin can only be claimed once.
-          </p>
-          <Link
-            href="/products"
-            className="inline-block rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-400 transition-colors"
-          >
-            Get Your Own Tin →
-          </Link>
-        </div>
-      </div>
-    )
-  }
-
-  // ── Register flow ──
-  if (state.status === "register") {
-    return (
-      <div className="min-h-screen bg-[#050d0a]">
-        <RegisterPlant qrCode={state.qrCode} onRegistered={handleRegistered} />
-      </div>
-    )
-  }
-
-  // ── Full plant dashboard ──
-  const { plant } = state
   const cfg = STAGE_CONFIG[plant.stage]
 
   const tabs = [
@@ -980,7 +442,7 @@ export default function ScanPage() {
       {/* ── Just registered banner ── */}
       {justRegistered && (
         <div className="sticky top-0 z-50 bg-emerald-500 px-4 py-3 text-center text-sm font-semibold text-white animate-[slideDown_0.4s_ease]">
-          🎉 Tin activated! +100 XP earned. Your growing journey begins now.
+          Tin registered · +{REGISTRATION_POINTS} Green Points
         </div>
       )}
 
@@ -1027,16 +489,11 @@ export default function ScanPage() {
             </div>
           </div>
 
-          {/* XP Bar */}
-          <div className="mt-5">
-            <XPBar stage={plant.stage} />
-          </div>
-
-          {/* Current quest */}
+          {/* Care tip */}
           <div className="mt-4 rounded-xl border border-white/8 bg-white/3 px-3 py-2.5 flex items-start gap-2">
             <span className="text-base shrink-0">⚔️</span>
             <p className="text-xs text-white/55 leading-relaxed">
-              <span className="font-semibold text-white/80">Active Quest: </span>
+              <span className="font-semibold text-white/80">Care tip · </span>
               {cfg.quest}
             </p>
           </div>
@@ -1050,11 +507,16 @@ export default function ScanPage() {
           <StageTimeline stage={plant.stage} />
         </div>
 
-        {/* ── Shop nudge ── */}
-        <ShopNudge stage={plant.stage} seedType={plant.seedType} />
+        {nextStage && <section className="shop-panel space-y-3">
+          <p className="text-sm">Only update the stage when you see the change. You cannot go back.</p>
+          <button className="shop-button primary" disabled={busy} onClick={() => advance(plant, nextStage)}>
+            Mark as {STAGE_CONFIG[nextStage].label} · +{getStageRewardPoints(nextStage)} points
+          </button>
+        </section>}
+        {error && <p role="alert">{error}</p>}
 
         {/* ── Tabs ── */}
-        <div className="flex gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -1084,7 +546,7 @@ export default function ScanPage() {
                   { label: "Days Growing",
                     value: getDaysSinceCreated(plant.createdAt),
                     emoji: "📅" },
-                  { label: "XP Earned",      value: `${cfg.xp} XP`, emoji: "⭐" },
+                  { label: "Points per entry", value: LOG_POINTS, emoji: "⭐" },
                 ].map(({ label, value, emoji }) => (
                   <div key={label} className="rounded-xl border border-white/8 bg-white/5 p-3.5">
                     <span className="text-xl">{emoji}</span>
@@ -1093,7 +555,7 @@ export default function ScanPage() {
                   </div>
                 ))}
               </div>
-              <ReminderForm plantId={plant.id} />
+              <Reminders plantId={plant.id} />
             </div>
           )}
 
@@ -1130,7 +592,7 @@ export default function ScanPage() {
                         <span className={cn("text-sm font-bold", isActive ? c.color : "text-white/60")}>
                           {c.label}
                         </span>
-                        <span className="ml-auto text-[10px] text-white/25">{c.xp} XP</span>
+                        <span className="ml-auto text-[10px] text-white/25">+{s === "SEEDED" ? REGISTRATION_POINTS : getStageRewardPoints(s)} pts</span>
                       </div>
                       <p className="text-xs text-white/50 leading-relaxed">{c.quest}</p>
                     </div>
