@@ -3,6 +3,22 @@ import os
 import sys
 from pathlib import Path
 
+
+def report_check_failure(kind, error, traceback):
+    # CI uses only public fixtures. Report the failing source line without request contents.
+    if os.environ.get("GITHUB_ACTIONS"):
+        location = 1
+        frame = traceback
+        while frame:
+            if frame.tb_frame.f_code.co_filename == __file__:
+                location = frame.tb_lineno
+            frame = frame.tb_next
+        print(f"::error file=tests/browser/storefront.py,line={location}::{kind.__name__} in browser check")
+    sys.__excepthook__(kind, error, traceback)
+
+
+sys.excepthook = report_check_failure
+
 from playwright.sync_api import expect, sync_playwright
 
 base = sys.argv[1]
